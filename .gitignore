@@ -1,0 +1,5 @@
+# IntelliJ IDEA project and module settings
+.idea/
+*.iml
+*.ipr
+*.iws
