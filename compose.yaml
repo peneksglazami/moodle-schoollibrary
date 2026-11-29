@@ -1,0 +1,40 @@
+name: moodle-schoollibrary-clean
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: moodle
+      POSTGRES_USER: moodle
+      POSTGRES_PASSWORD: moodle-local
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "moodle", "-d", "moodle"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  moodle:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MOODLE_DBPASS: moodle-local
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - moodle-data:/var/moodledata
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-H", "Host: localhost:8080", "http://127.0.0.1/login/index.php"]
+      interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 6
+
+volumes:
+  postgres-data:
+  moodle-data:
