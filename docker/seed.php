@@ -40,6 +40,8 @@ function schoollibrary_seed_demo(): array {
     global $CFG, $DB;
 
     $coursekey = 'schoollibrary-demo';
+    $coursename = 'Школьная библиотека — демо-курс';
+    $courseshortname = 'Демо-библиотека';
     $courseid = (int)get_config('mod_schoollibrary', 'democourseid');
     $course = $courseid && $courseid != SITEID ? $DB->get_record('course', ['id' => $courseid]) : false;
     if (!$course) {
@@ -49,11 +51,22 @@ function schoollibrary_seed_demo(): array {
         $course = create_course((object)[
             'category' => core_course_category::get_default()->id,
             'idnumber' => $coursekey,
-            'shortname' => 'SCHOOLLIBRARY-DEMO',
-            'fullname' => 'School Library Demo',
+            'shortname' => $courseshortname,
+            'fullname' => $coursename,
             'format' => 'topics',
             'visible' => 1,
         ]);
+    } else {
+        $names = ['id' => $course->id];
+        if ($course->fullname === 'School Library Demo') {
+            $names['fullname'] = $coursename;
+        }
+        if ($course->shortname === 'SCHOOLLIBRARY-DEMO') {
+            $names['shortname'] = $courseshortname;
+        }
+        if (count($names) > 1) {
+            update_course((object)$names);
+        }
     }
     if ($courseid !== (int)$course->id) {
         set_config('democourseid', $course->id, 'mod_schoollibrary');
@@ -98,6 +111,7 @@ function schoollibrary_seed_demo(): array {
                 'email' => $username . '@example.test',
                 'confirmed' => 1,
                 'mnethostid' => $CFG->mnet_localhost_id,
+                'lang' => 'ru',
             ]);
         }
         if (!$DB->record_exists('user_enrolments', ['enrolid' => $enrolment->id, 'userid' => $userid])) {
@@ -106,15 +120,30 @@ function schoollibrary_seed_demo(): array {
         $userids[$username] = $userid;
     }
 
+    if (!get_config('mod_schoollibrary', 'demolangconfigured')) {
+        set_config('lang', 'ru');
+        set_config('autolang', 0);
+        $localuserids = [...array_values($userids), get_admin()->id, $CFG->siteguest];
+        foreach ($localuserids as $userid) {
+            user_update_user((object)['id' => $userid, 'lang' => 'ru'], false);
+        }
+        set_config('demolangconfigured', 1, 'mod_schoollibrary');
+    }
+
     $groups = [
-        'schoollibrary-a' => ['Demo Group A', 'demo_student_a'],
-        'schoollibrary-b' => ['Demo Group B', 'demo_student_b'],
-        'schoollibrary-c' => ['Demo Group C', 'demo_student_suspended'],
+        'schoollibrary-a' => ['Группа А', 'Demo Group A', 'demo_student_a'],
+        'schoollibrary-b' => ['Группа Б', 'Demo Group B', 'demo_student_b'],
+        'schoollibrary-c' => ['Группа В', 'Demo Group C', 'demo_student_suspended'],
     ];
     $groupids = [];
-    foreach ($groups as $groupkey => [$name, $username]) {
-        $groupid = $DB->get_field('groups', 'id', ['courseid' => $course->id, 'idnumber' => $groupkey]);
-        if (!$groupid) {
+    foreach ($groups as $groupkey => [$name, $legacyname, $username]) {
+        $group = $DB->get_record('groups', ['courseid' => $course->id, 'idnumber' => $groupkey], 'id, name');
+        if ($group) {
+            $groupid = $group->id;
+            if ($group->name === $legacyname) {
+                groups_update_group((object)['id' => $groupid, 'courseid' => $course->id, 'name' => $name]);
+            }
+        } else {
             $groupid = groups_create_group((object)['courseid' => $course->id, 'idnumber' => $groupkey, 'name' => $name]);
         }
         if (!groups_add_member($groupid, $userids[$username])) {
@@ -124,6 +153,7 @@ function schoollibrary_seed_demo(): array {
     }
 
     $moduleid = $DB->get_field('modules', 'id', ['name' => 'schoollibrary'], MUST_EXIST);
+    $registername = 'Журнал выдач';
     $cmconditions = ['course' => $course->id, 'module' => $moduleid, 'deletioninprogress' => 0];
     $cmid = (int)get_config('mod_schoollibrary', 'democmid');
     $cm = $cmid ? $DB->get_record('course_modules', $cmconditions + ['id' => $cmid]) : false;
@@ -135,13 +165,15 @@ function schoollibrary_seed_demo(): array {
             'modulename' => 'schoollibrary',
             'module' => $moduleid,
             'cmidnumber' => $coursekey,
-            'name' => 'School Library Register',
+            'name' => $registername,
             'intro' => '',
             'introformat' => FORMAT_HTML,
             'section' => 0,
             'visible' => 1,
         ], $course);
         $cm = $DB->get_record('course_modules', ['id' => $moduleinfo->coursemodule], '*', MUST_EXIST);
+    } else if ($DB->get_field('schoollibrary', 'name', ['id' => $cm->instance], MUST_EXIST) === 'School Library Register') {
+        set_coursemodule_name($cm->id, $registername);
     }
     if ($cmid !== (int)$cm->id) {
         set_config('democmid', $cm->id, 'mod_schoollibrary');
