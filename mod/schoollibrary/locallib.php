@@ -106,6 +106,40 @@ function schoollibrary_default_due_date(DateTimeImmutable $issuedate): DateTimeI
 }
 
 /**
+ * Format a stored timestamp as a calendar date in the site timezone.
+ * @param int $timestamp Stored loan date.
+ * @return string Calendar date in YYYY-MM-DD format.
+ */
+function schoollibrary_loan_calendar_day(int $timestamp): string {
+    return (new DateTimeImmutable('@' . $timestamp))->setTimezone(core_date::get_server_timezone_object())->format('Y-m-d');
+}
+
+/**
+ * Validate the title and dates shared by loan creation and editing.
+ * @param string $booktitle Title entered by the librarian.
+ * @param string $issuedate Issue date in YYYY-MM-DD format.
+ * @param string $duedate Manual due date in YYYY-MM-DD format, or empty for the default.
+ * @return array Issue and due dates in the site timezone.
+ */
+function schoollibrary_validate_loan_fields(string $booktitle, string $issuedate, string $duedate): array {
+    if (preg_match('/(*UCP)^\s*$/uD', $booktitle)) {
+        throw new moodle_exception('missingbooktitle', 'mod_schoollibrary');
+    }
+    $issue = schoollibrary_parse_loan_date($issuedate);
+    if (!$issue) {
+        throw new moodle_exception('invalidissuedate', 'mod_schoollibrary');
+    }
+    $due = $duedate === '' ? schoollibrary_default_due_date($issue) : schoollibrary_parse_loan_date($duedate);
+    if (!$due) {
+        throw new moodle_exception('invalidduedate', 'mod_schoollibrary');
+    }
+    if ($due < $issue) {
+        throw new moodle_exception('duedatebeforeissue', 'mod_schoollibrary');
+    }
+    return [$issue, $due];
+}
+
+/**
  * Create an active loan on behalf of the current user and publish its creation event.
  *
  * @param int $cmid Course module ID.
@@ -129,20 +163,7 @@ function schoollibrary_create_loan(
     global $DB, $USER;
 
     [, , $context, $instance] = schoollibrary_require_loan_participants($cmid, $groupid, $studentid);
-    if (preg_match('/(*UCP)^\s*$/uD', $booktitle)) {
-        throw new moodle_exception('missingbooktitle', 'mod_schoollibrary');
-    }
-    $issue = schoollibrary_parse_loan_date($issuedate);
-    if (!$issue) {
-        throw new moodle_exception('invalidissuedate', 'mod_schoollibrary');
-    }
-    $due = $duedate === '' ? schoollibrary_default_due_date($issue) : schoollibrary_parse_loan_date($duedate);
-    if (!$due) {
-        throw new moodle_exception('invalidduedate', 'mod_schoollibrary');
-    }
-    if ($due < $issue) {
-        throw new moodle_exception('duedatebeforeissue', 'mod_schoollibrary');
-    }
+    [$issue, $due] = schoollibrary_validate_loan_fields($booktitle, $issuedate, $duedate);
 
     $loan = (object) [
         'schoollibraryid' => $instance->id,
@@ -173,23 +194,109 @@ function schoollibrary_create_loan(
 }
 
 /**
- * Read an active loan belonging to the given activity instance.
+ * Read a loan belonging to the given activity instance.
  *
  * @param int $instanceid Authorised School Library instance ID.
  * @param int $loanid Loan ID.
- * @return stdClass Active loan record.
+ * @return stdClass Loan record.
  */
-function schoollibrary_require_active_loan(int $instanceid, int $loanid): stdClass {
+function schoollibrary_require_loan(int $instanceid, int $loanid): stdClass {
     global $DB;
 
     $loan = $DB->get_record('schoollibrary_loan', ['id' => $loanid, 'schoollibraryid' => $instanceid]);
     if (!$loan) {
         throw new moodle_exception('loanmissing', 'mod_schoollibrary');
     }
+    return $loan;
+}
+
+/**
+ * Read an active loan belonging to the given activity instance.
+ * @param int $instanceid Authorised School Library instance ID.
+ * @param int $loanid Loan ID.
+ * @return stdClass Active loan record.
+ */
+function schoollibrary_require_active_loan(int $instanceid, int $loanid): stdClass {
+    $loan = schoollibrary_require_loan($instanceid, $loanid);
     if ($loan->status !== 'active') {
         throw new moodle_exception('loanalreadyclosed', 'mod_schoollibrary');
     }
     return $loan;
+}
+
+/**
+ * Acquire the lock shared by operations that change a loan.
+ * @param int $loanid Loan ID.
+ * @return \core\lock\lock Loan lock to release after the operation.
+ */
+function schoollibrary_acquire_loan_lock(int $loanid): \core\lock\lock {
+    $lockfactory = \core\lock\lock_config::get_lock_factory('mod_schoollibrary');
+    $lock = $lockfactory->get_lock('loan_' . $loanid, 10);
+    if (!$lock) {
+        throw new moodle_exception('loanlocktimeout', 'mod_schoollibrary');
+    }
+    return $lock;
+}
+
+/**
+ * Update the editable fields of a loan in the authorised activity.
+ * @param int $cmid Course module ID.
+ * @param int $loanid Loan ID.
+ * @param int $groupid Selected group ID.
+ * @param int $studentid Selected user ID.
+ * @param string $booktitle Title entered by the librarian.
+ * @param string $issuedate Issue date in YYYY-MM-DD format.
+ * @param string $duedate Manual due date in YYYY-MM-DD format, or empty for the default.
+ * @param string $comment Optional plain-text comment.
+ */
+function schoollibrary_update_loan(
+    int $cmid,
+    int $loanid,
+    int $groupid,
+    int $studentid,
+    string $booktitle,
+    string $issuedate,
+    string $duedate,
+    string $comment,
+): void {
+    global $DB;
+
+    [, , , $instance] = schoollibrary_require_loan_access($cmid);
+    $lock = schoollibrary_acquire_loan_lock($loanid);
+
+    try {
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $loan = schoollibrary_require_loan($instance->id, $loanid);
+            schoollibrary_require_loan_participants($cmid, $groupid, $studentid);
+            [$issue, $due] = schoollibrary_validate_loan_fields($booktitle, $issuedate, $duedate);
+            if ($loan->returndate !== null && $issuedate > schoollibrary_loan_calendar_day($loan->returndate)) {
+                throw new moodle_exception('issuedateafterreturn', 'mod_schoollibrary');
+            }
+
+            $update = (object) [
+                'id' => $loan->id,
+                'groupid' => $groupid,
+                'studentid' => $studentid,
+                'booktitle' => $booktitle,
+                'comment' => $comment === '' ? null : $comment,
+            ];
+            // Keep the original timestamp when the submitted calendar day is unchanged.
+            if ($issuedate !== schoollibrary_loan_calendar_day($loan->issuedate)) {
+                $update->issuedate = $issue->getTimestamp();
+            }
+            if ($due->format('Y-m-d') !== schoollibrary_loan_calendar_day($loan->duedate)) {
+                $update->duedate = $due->getTimestamp();
+            }
+            $DB->update_record('schoollibrary_loan', $update);
+            schoollibrary_require_loan($instance->id, $loanid);
+        } catch (Throwable $exception) {
+            $transaction->rollback($exception);
+        }
+        $transaction->allow_commit();
+    } finally {
+        $lock->release();
+    }
 }
 
 /**
@@ -204,11 +311,7 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
     global $DB, $USER;
 
     [, , $context, $instance] = schoollibrary_require_loan_access($cmid);
-    $lockfactory = \core\lock\lock_config::get_lock_factory('mod_schoollibrary');
-    $lock = $lockfactory->get_lock('loan_' . $loanid, 10);
-    if (!$lock) {
-        throw new moodle_exception('loanlocktimeout', 'mod_schoollibrary');
-    }
+    $lock = schoollibrary_acquire_loan_lock($loanid);
 
     try {
         $transaction = $DB->start_delegated_transaction();
@@ -227,8 +330,7 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
                 if (!$return) {
                     throw new moodle_exception('invalidreturndate', 'mod_schoollibrary');
                 }
-                $issue = (new DateTimeImmutable('@' . $loan->issuedate))->setTimezone($return->getTimezone());
-                if ($return->format('Y-m-d') < $issue->format('Y-m-d')) {
+                if ($return->format('Y-m-d') < schoollibrary_loan_calendar_day($loan->issuedate)) {
                     throw new moodle_exception('returndatebeforeissue', 'mod_schoollibrary');
                 }
                 $update->returndate = $return->getTimestamp();

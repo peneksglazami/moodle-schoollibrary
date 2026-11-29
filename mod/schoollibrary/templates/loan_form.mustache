@@ -1,7 +1,7 @@
 {{!
     @template mod_schoollibrary/loan_form
 
-    Loan creation form for the selected course group.
+    Loan creation and editing form for the selected course group.
 
     Example context (json):
     {
@@ -9,12 +9,12 @@
         "sesskey": "example",
         "groupid": 3,
         "students": [{"id": 4, "name": "Demo Student", "selected": true}],
-        "booktitle": "The Secret Garden",
+        "booktitlehtml": "The Secret Garden",
         "issuedate": "2026-11-29",
         "issuedatetype": "date",
         "duedate": "",
         "duedatetype": "date",
-        "comment": "",
+        "commenthtml": "",
         "defaultdays": 14,
         "defaultdue": "2026-12-13",
         "defaultduelabel": "13 December 2026"
@@ -34,7 +34,7 @@
     </div>
     <div class="form-group">
         <label for="schoollibrary-booktitle">{{#str}} booktitle, mod_schoollibrary {{/str}}</label>
-        <input class="form-control" id="schoollibrary-booktitle" type="text" name="booktitle" value="{{booktitle}}" required>
+        <input class="form-control" id="schoollibrary-booktitle" type="text" name="booktitle" value="{{{booktitlehtml}}}" required>
     </div>
     <div class="form-group">
         <label for="schoollibrary-issuedate">{{#str}} issuedate, mod_schoollibrary {{/str}}</label>
@@ -55,7 +55,7 @@
     <div class="form-group">
         <label for="schoollibrary-comment">{{#str}} loancomment, mod_schoollibrary {{/str}}</label>
         <textarea class="form-control" id="schoollibrary-comment" name="comment" rows="3">
-{{comment}}</textarea>
+{{{commenthtml}}}</textarea>
     </div>
     <button class="btn btn-primary" type="submit">{{#str}} savechanges {{/str}}</button>
 </form>

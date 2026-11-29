@@ -97,13 +97,14 @@ if ($loans) {
         $status = get_string_manager()->string_exists('status' . $loan->status, 'mod_schoollibrary')
             ? get_string('status' . $loan->status, 'mod_schoollibrary')
             : s($loan->status);
-        $actions = '';
+        $editurl = new moodle_url('/mod/schoollibrary/loan.php', ['id' => $cm->id, 'loanid' => $loan->id]);
+        $actions = html_writer::link($editurl, get_string('editloan', 'mod_schoollibrary'));
         if ($loan->status === 'active') {
             $actionurl = new moodle_url('/mod/schoollibrary/loan_status.php', ['id' => $cm->id, 'loanid' => $loan->id]);
             $actionurl->param('action', 'return');
-            $returnlink = html_writer::link($actionurl, get_string('returnloan', 'mod_schoollibrary'), ['class' => 'mr-3']);
+            $actions .= html_writer::link($actionurl, get_string('returnloan', 'mod_schoollibrary'), ['class' => 'ml-3']);
             $actionurl->param('action', 'lost');
-            $actions = $returnlink . html_writer::link($actionurl, get_string('markloanlost', 'mod_schoollibrary'));
+            $actions .= html_writer::link($actionurl, get_string('markloanlost', 'mod_schoollibrary'), ['class' => 'ml-3']);
         }
         $table->data[] = [
             s(fullname($loan)),
