@@ -71,12 +71,14 @@
     issue.addEventListener('input', () => {
         dateInput.value = issue.value;
         const date = dateInput.valueAsDate;
-        if (!date) {
+        if (date) {
+            date.setUTCDate(date.getUTCDate() + Number(preview.dataset.loanDays));
+        }
+        if (!date || date.getUTCFullYear() > 9999) {
             dateLabel.removeAttribute('datetime');
             dateLabel.textContent = '';
             return;
         }
-        date.setUTCDate(date.getUTCDate() + Number(preview.dataset.loanDays));
         dateLabel.dateTime = date.toISOString().split('T')[0];
         dateLabel.textContent = formatter.format(date);
     });

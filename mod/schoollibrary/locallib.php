@@ -18,6 +18,9 @@ defined('MOODLE_INTERNAL') || die();
 /** @var int Default loan duration in calendar days. */
 const SCHOOLLIBRARY_DEFAULT_LOAN_DAYS = 14;
 
+/** @var int Calendar days between 0001-01-01 and 9999-12-31, the limits of the loan date fields. */
+const SCHOOLLIBRARY_MAX_LOAN_DAYS = 3652058;
+
 /**
  * Resolve an activity and enforce access to its loan register.
  *
@@ -96,13 +99,34 @@ function schoollibrary_parse_loan_date(string $value): ?DateTimeImmutable {
 }
 
 /**
+ * Validate a duration from the site setting.
+ *
+ * @param mixed $value Configured duration.
+ * @return int|false Calendar days or false for an invalid value.
+ */
+function schoollibrary_parse_loan_days($value): int|false {
+    return filter_var($value, FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 1, 'max_range' => SCHOOLLIBRARY_MAX_LOAN_DAYS],
+    ]);
+}
+
+/**
+ * Get the site's default loan duration in calendar days.
+ *
+ * @return int Default loan duration.
+ */
+function schoollibrary_get_loan_days(): int {
+    return schoollibrary_parse_loan_days(get_config('mod_schoollibrary', 'defaultloandays')) ?: SCHOOLLIBRARY_DEFAULT_LOAN_DAYS;
+}
+
+/**
  * Calculate the default due date by adding calendar days in the site timezone.
  *
  * @param DateTimeImmutable $issuedate Issue date in the site timezone.
  * @return DateTimeImmutable Default due date.
  */
 function schoollibrary_default_due_date(DateTimeImmutable $issuedate): DateTimeImmutable {
-    return $issuedate->add(new DateInterval('P' . SCHOOLLIBRARY_DEFAULT_LOAN_DAYS . 'D'))->setTime(0, 0);
+    return $issuedate->add(new DateInterval('P' . schoollibrary_get_loan_days() . 'D'))->setTime(0, 0);
 }
 
 /**
@@ -130,7 +154,7 @@ function schoollibrary_validate_loan_fields(string $booktitle, string $issuedate
         throw new moodle_exception('invalidissuedate', 'mod_schoollibrary');
     }
     $due = $duedate === '' ? schoollibrary_default_due_date($issue) : schoollibrary_parse_loan_date($duedate);
-    if (!$due) {
+    if (!$due || (int)$due->format('Y') > 9999) {
         throw new moodle_exception('invalidduedate', 'mod_schoollibrary');
     }
     if ($due < $issue) {

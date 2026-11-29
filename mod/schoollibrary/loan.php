@@ -122,6 +122,9 @@ if ($students || $ispost || $loan) {
 
     $issue = schoollibrary_parse_loan_date($issuedate);
     $defaultdue = $issue ? schoollibrary_default_due_date($issue) : null;
+    if ($defaultdue && (int)$defaultdue->format('Y') > 9999) {
+        $defaultdue = null;
+    }
     echo $OUTPUT->render_from_template('mod_schoollibrary/loan_form', [
         'action' => $url->out(false),
         'sesskey' => sesskey(),
@@ -133,7 +136,7 @@ if ($students || $ispost || $loan) {
         'duedate' => $duedate,
         'duedatetype' => $duedate !== '' && !schoollibrary_parse_loan_date($duedate) ? 'text' : 'date',
         'commenthtml' => htmlspecialchars($comment, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true),
-        'defaultdays' => SCHOOLLIBRARY_DEFAULT_LOAN_DAYS,
+        'defaultdays' => schoollibrary_get_loan_days(),
         'defaultdue' => $defaultdue ? $defaultdue->format('Y-m-d') : '',
         'defaultduelabel' => $defaultdue ? userdate(
             $defaultdue->getTimestamp(),

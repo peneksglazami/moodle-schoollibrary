@@ -182,6 +182,7 @@ function schoollibrary_seed_demo(): array {
 
     $now = new DateTimeImmutable('now', core_date::get_server_timezone_object());
     $today = $now->setTime(0, 0);
+    $latestdue = new DateTimeImmutable('9999-12-31', $now->getTimezone());
     $demoloans = [
         'demoloanid' => [
             'schoollibrary-a', 'demo_student_a', 'The Wonderful Wizard of Oz', 'active', $now,
@@ -209,7 +210,7 @@ function schoollibrary_seed_demo(): array {
             'studentid' => $studentid,
             'booktitle' => $title,
             'issuedate' => $issue->getTimestamp(),
-            'duedate' => schoollibrary_default_due_date($issue)->getTimestamp(),
+            'duedate' => min(schoollibrary_default_due_date($issue), $latestdue)->getTimestamp(),
             'status' => $status,
             'issuedby' => $librarianid,
             'returndate' => $status === 'returned' ? $today->getTimestamp() : null,
