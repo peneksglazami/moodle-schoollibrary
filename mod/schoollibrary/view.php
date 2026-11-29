@@ -17,8 +17,7 @@ require_once(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/locallib.php');
 
 $id = required_param('id', PARAM_INT);
-[$course, $cm, $context] = schoollibrary_require_loan_access($id);
-$instance = $DB->get_record('schoollibrary', ['id' => $cm->instance, 'course' => $course->id], '*', MUST_EXIST);
+[$course, $cm, $context, $instance] = schoollibrary_require_loan_access($id);
 
 $PAGE->set_url('/mod/schoollibrary/view.php', ['id' => $cm->id]);
 $PAGE->set_title(get_string('loanregister', 'mod_schoollibrary'));
@@ -29,6 +28,11 @@ echo $OUTPUT->heading(get_string('loanregister', 'mod_schoollibrary'));
 if (trim($instance->intro ?? '') !== '') {
     echo $OUTPUT->box(format_module_intro('schoollibrary', $instance, $cm->id), 'generalbox');
 }
+echo $OUTPUT->single_button(
+    new moodle_url('/mod/schoollibrary/loan.php', ['id' => $cm->id]),
+    get_string('addloan', 'mod_schoollibrary'),
+    'get'
+);
 
 $loans = schoollibrary_get_loans($instance->id);
 if ($loans) {

@@ -16,7 +16,7 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_schoollibrary';
-$plugin->version = 2026112900;
+$plugin->version = 2026112901;
 $plugin->requires = 2024042201.00;
 $plugin->maturity = MATURITY_ALPHA;
 $plugin->release = '0.1.0';

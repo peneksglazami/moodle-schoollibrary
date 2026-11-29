@@ -13,17 +13,23 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+$string['addloan'] = 'New loan';
 $string['booktitle'] = 'Book title';
 $string['duedate'] = 'Due date';
+$string['invalidloangroup'] = 'Select a group from this course.';
+$string['invalidloanstudent'] = 'Select an active student from the chosen group.';
 $string['issuedate'] = 'Loan date';
 $string['librarianrole'] = 'Librarian';
 $string['loanregister'] = 'Loan register';
 $string['modulename'] = 'School library';
 $string['modulenameplural'] = 'School libraries';
+$string['noloangroups'] = 'This course has no groups.';
 $string['noloans'] = 'There are no loans in this register.';
+$string['noloanstudents'] = 'There are no active students in this group.';
 $string['pluginname'] = 'School library';
 $string['schoollibrary:addinstance'] = 'Add a new school library';
 $string['schoollibrary:manageloans'] = 'Manage book loans';
 $string['status'] = 'Status';
 $string['statusactive'] = 'Active';
 $string['student'] = 'Student';
+$string['studentwithid'] = '{$a->name} (user ID {$a->id})';
