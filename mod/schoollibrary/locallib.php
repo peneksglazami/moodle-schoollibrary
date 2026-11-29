@@ -239,6 +239,25 @@ function schoollibrary_acquire_loan_lock(int $loanid): \core\lock\lock {
 }
 
 /**
+ * Delete a loan from the authorised activity.
+ *
+ * @param int $cmid Course module ID.
+ * @param int $loanid Loan ID.
+ */
+function schoollibrary_delete_loan(int $cmid, int $loanid): void {
+    global $DB;
+
+    [, , , $instance] = schoollibrary_require_loan_access($cmid);
+    $lock = schoollibrary_acquire_loan_lock($loanid);
+    try {
+        $loan = schoollibrary_require_loan($instance->id, $loanid);
+        $DB->delete_records('schoollibrary_loan', ['id' => $loan->id, 'schoollibraryid' => $instance->id]);
+    } finally {
+        $lock->release();
+    }
+}
+
+/**
  * Update the editable fields of a loan in the authorised activity.
  * @param int $cmid Course module ID.
  * @param int $loanid Loan ID.

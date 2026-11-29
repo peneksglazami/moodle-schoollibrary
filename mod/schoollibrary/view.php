@@ -106,6 +106,8 @@ if ($loans) {
             $actionurl->param('action', 'lost');
             $actions .= html_writer::link($actionurl, get_string('markloanlost', 'mod_schoollibrary'), ['class' => 'ml-3']);
         }
+        $deleteurl = new moodle_url('/mod/schoollibrary/loan_delete.php', ['id' => $cm->id, 'loanid' => $loan->id]);
+        $actions .= html_writer::link($deleteurl, get_string('deleteloan', 'mod_schoollibrary'), ['class' => 'ml-3']);
         $table->data[] = [
             s(fullname($loan)),
             format_string($loan->groupname ?? '', true, ['context' => $context]),
