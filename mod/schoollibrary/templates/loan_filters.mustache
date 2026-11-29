@@ -1,0 +1,47 @@
+{{!
+    @template mod_schoollibrary/loan_filters
+
+    Search and filters for the loan register.
+    The searchhtml value is already escaped for an HTML attribute, including literal ampersands.
+
+    Example context (json):
+    {
+        "action": "/mod/schoollibrary/view.php",
+        "id": 2,
+        "reseturl": "/mod/schoollibrary/view.php?id=2",
+        "searchhtml": "Garden",
+        "groups": [{"value": 3, "name": "Group A", "selected": false}],
+        "statuses": [{"value": "active", "name": "Active", "selected": true}]
+    }
+}}
+<form id="schoollibrary-loan-filters" class="my-3" method="get" action="{{action}}">
+    <input type="hidden" name="id" value="{{id}}">
+    <div class="form-row align-items-end">
+        <div class="form-group col-sm-6 col-lg-4">
+            <label for="schoollibrary-search">{{#str}} searchloans, mod_schoollibrary {{/str}}</label>
+            <input class="form-control" id="schoollibrary-search" type="search" name="search" value="{{{searchhtml}}}">
+        </div>
+        <div class="form-group col-sm-6 col-lg-2">
+            <label for="schoollibrary-group-filter">{{#str}} group, group {{/str}}</label>
+            <select class="custom-select" id="schoollibrary-group-filter" name="groupid">
+                <option value="">{{#str}} allloangroups, mod_schoollibrary {{/str}}</option>
+                {{#groups}}
+                    <option value="{{value}}" {{#selected}}selected{{/selected}}>{{name}}</option>
+                {{/groups}}
+            </select>
+        </div>
+        <div class="form-group col-sm-6 col-lg-2">
+            <label for="schoollibrary-status-filter">{{#str}} status, mod_schoollibrary {{/str}}</label>
+            <select class="custom-select" id="schoollibrary-status-filter" name="status">
+                <option value="">{{#str}} allloanstatuses, mod_schoollibrary {{/str}}</option>
+                {{#statuses}}
+                    <option value="{{value}}" {{#selected}}selected{{/selected}}>{{name}}</option>
+                {{/statuses}}
+            </select>
+        </div>
+        <div class="form-group col-sm-6 col-lg-auto">
+            <button class="btn btn-primary" type="submit">{{#str}} applyloanfilters, mod_schoollibrary {{/str}}</button>
+            <a class="btn btn-secondary" href="{{reseturl}}">{{#str}} resetloanfilters, mod_schoollibrary {{/str}}</a>
+        </div>
+    </div>
+</form>

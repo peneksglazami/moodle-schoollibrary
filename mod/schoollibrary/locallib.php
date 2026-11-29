@@ -264,18 +264,41 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
  * Read loans belonging to a single activity instance.
  *
  * @param int $instanceid School Library instance ID.
- * @return array Loan records with student's name and group.
+ * @param int $groupid Group to include, or 0 for all groups.
+ * @param string $status Status to include, or empty for all statuses.
+ * @param string $search Literal fragment of the displayed student name or book title.
+ * @return array Loan records with student's name and group, indexed and ordered by loan ID.
  */
-function schoollibrary_get_loans(int $instanceid): array {
+function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $status = '', string $search = ''): array {
     global $DB;
 
     $namefields = \core_user\fields::for_name()->get_sql('u')->selects;
+    $conditions = ['l.schoollibraryid = :instanceid'];
+    $params = ['instanceid' => $instanceid];
+    if ($groupid !== 0) {
+        $conditions[] = 'l.groupid = :groupid';
+        $params['groupid'] = $groupid;
+    }
+    if ($status !== '') {
+        $conditions[] = 'l.status = :status';
+        $params['status'] = $status;
+    }
+    $where = implode(' AND ', $conditions);
     $sql = "SELECT l.*, g.name AS groupname $namefields
               FROM {schoollibrary_loan} l
          LEFT JOIN {groups} g ON g.id = l.groupid
          LEFT JOIN {user} u ON u.id = l.studentid
-             WHERE l.schoollibraryid = :instanceid
+             WHERE $where
           ORDER BY l.id";
 
-    return $DB->get_records_sql($sql, ['instanceid' => $instanceid]);
+    $loans = $DB->get_records_sql($sql, $params);
+    if ($search === '') {
+        return $loans;
+    }
+
+    $needle = mb_convert_case($search, MB_CASE_FOLD, 'UTF-8');
+    return array_filter($loans, static fn($loan) =>
+        str_contains(mb_convert_case(fullname($loan), MB_CASE_FOLD, 'UTF-8'), $needle)
+        || str_contains(mb_convert_case($loan->booktitle, MB_CASE_FOLD, 'UTF-8'), $needle)
+    );
 }
