@@ -173,6 +173,94 @@ function schoollibrary_create_loan(
 }
 
 /**
+ * Read an active loan belonging to the given activity instance.
+ *
+ * @param int $instanceid Authorised School Library instance ID.
+ * @param int $loanid Loan ID.
+ * @return stdClass Active loan record.
+ */
+function schoollibrary_require_active_loan(int $instanceid, int $loanid): stdClass {
+    global $DB;
+
+    $loan = $DB->get_record('schoollibrary_loan', ['id' => $loanid, 'schoollibraryid' => $instanceid]);
+    if (!$loan) {
+        throw new moodle_exception('loanmissing', 'mod_schoollibrary');
+    }
+    if ($loan->status !== 'active') {
+        throw new moodle_exception('loanalreadyclosed', 'mod_schoollibrary');
+    }
+    return $loan;
+}
+
+/**
+ * Close an active loan for the current user.
+ *
+ * @param int $cmid Course module ID.
+ * @param int $loanid Loan ID.
+ * @param bool $returned Whether the book was returned or lost.
+ * @param string $returndate Return date in YYYY-MM-DD format, or empty for the current site date.
+ */
+function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string $returndate = ''): void {
+    global $DB, $USER;
+
+    [, , $context, $instance] = schoollibrary_require_loan_access($cmid);
+    $lockfactory = \core\lock\lock_config::get_lock_factory('mod_schoollibrary');
+    $lock = $lockfactory->get_lock('loan_' . $loanid, 10);
+    if (!$lock) {
+        throw new moodle_exception('loanlocktimeout', 'mod_schoollibrary');
+    }
+
+    try {
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            $loan = schoollibrary_require_active_loan($instance->id, $loanid);
+            $update = (object) [
+                'id' => $loan->id,
+                'status' => $returned ? 'returned' : 'lost',
+                'returndate' => null,
+                'returnedby' => null,
+            ];
+            if ($returned) {
+                $return = $returndate === ''
+                    ? new DateTimeImmutable('today', core_date::get_server_timezone_object())
+                    : schoollibrary_parse_loan_date($returndate);
+                if (!$return) {
+                    throw new moodle_exception('invalidreturndate', 'mod_schoollibrary');
+                }
+                $issue = (new DateTimeImmutable('@' . $loan->issuedate))->setTimezone($return->getTimezone());
+                if ($return->format('Y-m-d') < $issue->format('Y-m-d')) {
+                    throw new moodle_exception('returndatebeforeissue', 'mod_schoollibrary');
+                }
+                $update->returndate = $return->getTimestamp();
+                $update->returnedby = $USER->id;
+            }
+
+            $DB->update_record('schoollibrary_loan', $update);
+            // The activity may have been deleted before the update reached the loan.
+            if (!$DB->record_exists('schoollibrary_loan', [
+                'id' => $loan->id,
+                'schoollibraryid' => $instance->id,
+                'status' => $update->status,
+            ])) {
+                throw new moodle_exception('loanmissing', 'mod_schoollibrary');
+            }
+            if ($returned) {
+                \mod_schoollibrary\event\loan_returned::create([
+                    'context' => $context,
+                    'objectid' => $loan->id,
+                    'relateduserid' => $loan->studentid,
+                ])->trigger();
+            }
+        } catch (Throwable $exception) {
+            $transaction->rollback($exception);
+        }
+        $transaction->allow_commit();
+    } finally {
+        $lock->release();
+    }
+}
+
+/**
  * Read loans belonging to a single activity instance.
  *
  * @param int $instanceid School Library instance ID.

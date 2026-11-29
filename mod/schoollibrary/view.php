@@ -43,7 +43,9 @@ if ($loans) {
         get_string('booktitle', 'mod_schoollibrary'),
         get_string('issuedate', 'mod_schoollibrary'),
         get_string('duedate', 'mod_schoollibrary'),
+        get_string('returndate', 'mod_schoollibrary'),
         get_string('status', 'mod_schoollibrary'),
+        get_string('actions'),
     ];
     $dateformat = get_string('strftimedate', 'langconfig');
     $timezone = core_date::get_server_timezone();
@@ -51,13 +53,23 @@ if ($loans) {
         $status = get_string_manager()->string_exists('status' . $loan->status, 'mod_schoollibrary')
             ? get_string('status' . $loan->status, 'mod_schoollibrary')
             : s($loan->status);
+        $actions = '';
+        if ($loan->status === 'active') {
+            $actionurl = new moodle_url('/mod/schoollibrary/loan_status.php', ['id' => $cm->id, 'loanid' => $loan->id]);
+            $actionurl->param('action', 'return');
+            $returnlink = html_writer::link($actionurl, get_string('returnloan', 'mod_schoollibrary'), ['class' => 'mr-3']);
+            $actionurl->param('action', 'lost');
+            $actions = $returnlink . html_writer::link($actionurl, get_string('markloanlost', 'mod_schoollibrary'));
+        }
         $table->data[] = [
             s(fullname($loan)),
             format_string($loan->groupname ?? '', true, ['context' => $context]),
             s($loan->booktitle),
             userdate($loan->issuedate, $dateformat, $timezone),
             userdate($loan->duedate, $dateformat, $timezone),
+            $loan->returndate === null ? '' : userdate($loan->returndate, $dateformat, $timezone),
             $status,
+            $actions,
         ];
     }
     echo html_writer::table($table);

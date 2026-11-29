@@ -7,6 +7,7 @@ require_once($CFG->dirroot . '/course/lib.php');
 require_once($CFG->dirroot . '/course/modlib.php');
 require_once($CFG->dirroot . '/group/lib.php');
 require_once($CFG->dirroot . '/user/lib.php');
+require_once($CFG->dirroot . '/mod/schoollibrary/locallib.php');
 
 \core\session\manager::set_user(get_admin());
 
@@ -32,7 +33,7 @@ echo "School Library demo course: {$CFG->wwwroot}/course/view.php?id={$courseid}
 echo "School Library loan register: {$CFG->wwwroot}/mod/schoollibrary/view.php?id={$cmid}\n";
 
 /**
- * Create the missing parts of the demo course and its loan.
+ * Create the missing parts of the demo course and its loans.
  *
  * @return array Course and activity IDs.
  */
@@ -179,24 +180,42 @@ function schoollibrary_seed_demo(): array {
         set_config('democmid', $cm->id, 'mod_schoollibrary');
     }
 
-    $loanid = get_config('mod_schoollibrary', 'demoloanid');
-    if (!$loanid || !$DB->record_exists('schoollibrary_loan', ['id' => $loanid, 'schoollibraryid' => $cm->instance])) {
-        $studentid = $userids['demo_student_a'];
+    $now = new DateTimeImmutable('now', core_date::get_server_timezone_object());
+    $today = $now->setTime(0, 0);
+    $demoloans = [
+        'demoloanid' => [
+            'schoollibrary-a', 'demo_student_a', 'The Wonderful Wizard of Oz', 'active', $now,
+        ],
+        'demoreturnedloanid' => [
+            'schoollibrary-b', 'demo_student_b', 'The Secret Garden', 'returned', $today->modify('-7 days'),
+        ],
+        'demolostloanid' => [
+            'schoollibrary-a', 'demo_student_a', 'Treasure Island', 'lost', $today->modify('-21 days'),
+        ],
+    ];
+    foreach ($demoloans as $configkey => [$groupkey, $username, $title, $status, $issue]) {
+        $loanid = get_config('mod_schoollibrary', $configkey);
+        if ($loanid && $DB->record_exists('schoollibrary_loan', ['id' => $loanid, 'schoollibraryid' => $cm->instance])) {
+            continue;
+        }
+        $studentid = $userids[$username];
         if (!is_enrolled($context, $studentid, '', true)) {
             throw new RuntimeException('An active enrolment is required for the demo loan.');
         }
-        $issuedate = time();
+        $librarianid = $userids['demo_librarian'];
         $loanid = $DB->insert_record('schoollibrary_loan', (object)[
             'schoollibraryid' => $cm->instance,
-            'groupid' => $groupids['schoollibrary-a'],
+            'groupid' => $groupids[$groupkey],
             'studentid' => $studentid,
-            'booktitle' => 'The Wonderful Wizard of Oz',
-            'issuedate' => $issuedate,
-            'duedate' => $issuedate + 14 * DAYSECS,
-            'status' => 'active',
-            'issuedby' => $userids['demo_librarian'],
+            'booktitle' => $title,
+            'issuedate' => $issue->getTimestamp(),
+            'duedate' => schoollibrary_default_due_date($issue)->getTimestamp(),
+            'status' => $status,
+            'issuedby' => $librarianid,
+            'returndate' => $status === 'returned' ? $today->getTimestamp() : null,
+            'returnedby' => $status === 'returned' ? $librarianid : null,
         ]);
-        set_config('demoloanid', $loanid, 'mod_schoollibrary');
+        set_config($configkey, $loanid, 'mod_schoollibrary');
     }
 
     return [$course->id, $cm->id];
