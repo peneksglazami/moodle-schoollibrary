@@ -46,6 +46,7 @@ if ($loans) {
         get_string('status', 'mod_schoollibrary'),
     ];
     $dateformat = get_string('strftimedate', 'langconfig');
+    $timezone = core_date::get_server_timezone();
     foreach ($loans as $loan) {
         $status = get_string_manager()->string_exists('status' . $loan->status, 'mod_schoollibrary')
             ? get_string('status' . $loan->status, 'mod_schoollibrary')
@@ -54,8 +55,8 @@ if ($loans) {
             s(fullname($loan)),
             format_string($loan->groupname ?? '', true, ['context' => $context]),
             s($loan->booktitle),
-            userdate($loan->issuedate, $dateformat),
-            userdate($loan->duedate, $dateformat),
+            userdate($loan->issuedate, $dateformat, $timezone),
+            userdate($loan->duedate, $dateformat, $timezone),
             $status,
         ];
     }

@@ -15,12 +15,20 @@
 
 $string['addloan'] = 'New loan';
 $string['booktitle'] = 'Book title';
+$string['defaultduedate'] = 'Default due date —';
 $string['duedate'] = 'Due date';
+$string['duedatebeforeissue'] = 'The due date must be on or after the loan date.';
+$string['eventloancreated'] = 'Book loan created';
+$string['invalidduedate'] = 'Enter a valid due date.';
+$string['invalidissuedate'] = 'Enter a valid loan date.';
 $string['invalidloangroup'] = 'Select a group from this course.';
 $string['invalidloanstudent'] = 'Select an active student from the chosen group.';
 $string['issuedate'] = 'Loan date';
 $string['librarianrole'] = 'Librarian';
+$string['loancomment'] = 'Comment (optional)';
 $string['loanregister'] = 'Loan register';
+$string['manualduedate'] = 'Due date (optional)';
+$string['missingbooktitle'] = 'Enter the book title.';
 $string['modulename'] = 'School library';
 $string['modulenameplural'] = 'School libraries';
 $string['noloangroups'] = 'This course has no groups.';

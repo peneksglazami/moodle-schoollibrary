@@ -15,12 +15,20 @@
 
 $string['addloan'] = 'Новая выдача';
 $string['booktitle'] = 'Название книги';
+$string['defaultduedate'] = 'Срок по умолчанию —';
 $string['duedate'] = 'Плановая дата возврата';
+$string['duedatebeforeissue'] = 'Плановая дата возврата должна совпадать с датой выдачи или быть позже.';
+$string['eventloancreated'] = 'Создана выдача книги';
+$string['invalidduedate'] = 'Укажите корректную плановую дату возврата.';
+$string['invalidissuedate'] = 'Укажите корректную дату выдачи.';
 $string['invalidloangroup'] = 'Выберите группу текущего курса.';
 $string['invalidloanstudent'] = 'Выберите активного ученика из выбранной группы.';
 $string['issuedate'] = 'Дата выдачи';
 $string['librarianrole'] = 'Библиотекарь';
+$string['loancomment'] = 'Комментарий (необязательно)';
 $string['loanregister'] = 'Журнал выдач';
+$string['manualduedate'] = 'Плановая дата возврата (необязательно)';
+$string['missingbooktitle'] = 'Укажите название книги.';
 $string['modulename'] = 'Школьная библиотека';
 $string['modulenameplural'] = 'Школьные библиотеки';
 $string['noloangroups'] = 'В этом курсе пока нет групп.';

@@ -1,0 +1,83 @@
+{{!
+    @template mod_schoollibrary/loan_form
+
+    Loan creation form for the selected course group.
+
+    Example context (json):
+    {
+        "action": "/mod/schoollibrary/loan.php?id=2",
+        "sesskey": "example",
+        "groupid": 3,
+        "students": [{"id": 4, "name": "Demo Student", "selected": true}],
+        "booktitle": "The Secret Garden",
+        "issuedate": "2026-11-29",
+        "issuedatetype": "date",
+        "duedate": "",
+        "duedatetype": "date",
+        "comment": "",
+        "defaultdays": 14,
+        "defaultdue": "2026-12-13",
+        "defaultduelabel": "13 December 2026"
+    }
+}}
+<form id="schoollibrary-loan-form" class="mt-3" method="post" action="{{action}}">
+    <input type="hidden" name="sesskey" value="{{sesskey}}">
+    <input type="hidden" name="groupid" value="{{groupid}}">
+    <div class="form-group">
+        <label for="menuStudentid">{{#str}} student, mod_schoollibrary {{/str}}</label>
+        <select class="custom-select" id="menuStudentid" name="studentid" required>
+            <option value="">{{#str}} choosedots {{/str}}</option>
+            {{#students}}
+                <option value="{{id}}" {{#selected}}selected{{/selected}}>{{name}}</option>
+            {{/students}}
+        </select>
+    </div>
+    <div class="form-group">
+        <label for="schoollibrary-booktitle">{{#str}} booktitle, mod_schoollibrary {{/str}}</label>
+        <input class="form-control" id="schoollibrary-booktitle" type="text" name="booktitle" value="{{booktitle}}" required>
+    </div>
+    <div class="form-group">
+        <label for="schoollibrary-issuedate">{{#str}} issuedate, mod_schoollibrary {{/str}}</label>
+        <input class="form-control" id="schoollibrary-issuedate" type="{{issuedatetype}}" name="issuedate"
+            value="{{issuedate}}" placeholder="YYYY-MM-DD" required>
+    </div>
+    <div class="form-group">
+        <label for="schoollibrary-duedate">{{#str}} manualduedate, mod_schoollibrary {{/str}}</label>
+        <input class="form-control" id="schoollibrary-duedate" type="{{duedatetype}}" name="duedate"
+            value="{{duedate}}" placeholder="YYYY-MM-DD" aria-describedby="schoollibrary-defaultdue">
+        <div id="schoollibrary-defaultdue" class="form-text text-muted">
+            {{#str}} defaultduedate, mod_schoollibrary {{/str}}
+            <output for="schoollibrary-issuedate" data-loan-days="{{defaultdays}}">
+                <time{{#defaultdue}} datetime="{{defaultdue}}"{{/defaultdue}}>{{defaultduelabel}}</time>
+            </output>
+        </div>
+    </div>
+    <div class="form-group">
+        <label for="schoollibrary-comment">{{#str}} loancomment, mod_schoollibrary {{/str}}</label>
+        <textarea class="form-control" id="schoollibrary-comment" name="comment" rows="3">
+{{comment}}</textarea>
+    </div>
+    <button class="btn btn-primary" type="submit">{{#str}} savechanges {{/str}}</button>
+</form>
+{{#js}}
+    const form = document.getElementById('schoollibrary-loan-form');
+    const issue = form.elements.issuedate;
+    const preview = form.querySelector('output');
+    const dateLabel = preview.querySelector('time');
+    const formatter = new Intl.DateTimeFormat(document.documentElement.lang, {dateStyle: 'long', timeZone: 'UTC'});
+    const dateInput = document.createElement('input');
+    dateInput.type = 'date';
+
+    issue.addEventListener('input', () => {
+        dateInput.value = issue.value;
+        const date = dateInput.valueAsDate;
+        if (!date) {
+            dateLabel.removeAttribute('datetime');
+            dateLabel.textContent = '';
+            return;
+        }
+        date.setUTCDate(date.getUTCDate() + Number(preview.dataset.loanDays));
+        dateLabel.dateTime = date.toISOString().split('T')[0];
+        dateLabel.textContent = formatter.format(date);
+    });
+{{/js}}
