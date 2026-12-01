@@ -406,7 +406,26 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
 }
 
 /**
- * Read loans belonging to a single activity instance.
+ * Get the start of a timestamp's calendar day in the site timezone.
+ *
+ * A stored due date before this boundary is overdue, regardless of its time of day.
+ * Calendar arithmetic keeps the boundary correct on days with daylight saving changes.
+ *
+ * @param int $timestamp Current instant from the Moodle clock.
+ * @return int Start of the current site day.
+ */
+function schoollibrary_loan_day_start(int $timestamp): int {
+    return (new DateTimeImmutable('@' . $timestamp))
+        ->setTimezone(core_date::get_server_timezone_object())
+        ->setTime(0, 0)
+        ->getTimestamp();
+}
+
+/**
+ * Read loans belonging to a single activity instance, including their effective status.
+ *
+ * Overdue is derived from the stored due date; open loans remain active in storage so
+ * return and loss operations continue to use the same open-loan checks.
  *
  * @param int $instanceid School Library instance ID.
  * @param int $groupid Group to include, or 0 for all groups.
@@ -417,6 +436,7 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
 function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $status = '', string $search = ''): array {
     global $DB;
 
+    $daystart = schoollibrary_loan_day_start(\core\di::get(\core\clock::class)->time());
     $namefields = \core_user\fields::for_name()->get_sql('u')->selects;
     $conditions = ['l.schoollibraryid = :instanceid'];
     $params = ['instanceid' => $instanceid];
@@ -426,7 +446,11 @@ function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $stat
     }
     if ($status !== '') {
         $conditions[] = 'l.status = :status';
-        $params['status'] = $status;
+        $params['status'] = $status === 'overdue' ? 'active' : $status;
+        if ($status === 'active' || $status === 'overdue') {
+            $conditions[] = $status === 'overdue' ? 'l.duedate < :daystart' : 'l.duedate >= :daystart';
+            $params['daystart'] = $daystart;
+        }
     }
     $where = implode(' AND ', $conditions);
     $sql = "SELECT l.*, g.name AS groupname $namefields
@@ -437,6 +461,11 @@ function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $stat
           ORDER BY l.id";
 
     $loans = $DB->get_records_sql($sql, $params);
+    foreach ($loans as $loan) {
+        if ($loan->status === 'active' && $loan->duedate < $daystart) {
+            $loan->status = 'overdue';
+        }
+    }
     if ($search === '') {
         return $loans;
     }

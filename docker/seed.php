@@ -185,16 +185,20 @@ function schoollibrary_seed_demo(): array {
     $latestdue = new DateTimeImmutable('9999-12-31', $now->getTimezone());
     $demoloans = [
         'demoloanid' => [
-            'schoollibrary-a', 'demo_student_a', 'The Wonderful Wizard of Oz', 'active', $now,
+            'schoollibrary-a', 'demo_student_a', 'The Wonderful Wizard of Oz', 'active', $now, null,
         ],
         'demoreturnedloanid' => [
-            'schoollibrary-b', 'demo_student_b', 'The Secret Garden', 'returned', $today->modify('-7 days'),
+            'schoollibrary-b', 'demo_student_b', 'The Secret Garden', 'returned', $today->modify('-7 days'), null,
         ],
         'demolostloanid' => [
-            'schoollibrary-a', 'demo_student_a', 'Treasure Island', 'lost', $today->modify('-21 days'),
+            'schoollibrary-a', 'demo_student_a', 'Treasure Island', 'lost', $today->modify('-21 days'), null,
+        ],
+        'demooverdueloanid' => [
+            'schoollibrary-b', 'demo_student_b', 'Alice in Wonderland', 'active',
+            $today->modify('-21 days'), $today->modify('-1 day'),
         ],
     ];
-    foreach ($demoloans as $configkey => [$groupkey, $username, $title, $status, $issue]) {
+    foreach ($demoloans as $configkey => [$groupkey, $username, $title, $status, $issue, $due]) {
         $loanid = get_config('mod_schoollibrary', $configkey);
         if ($loanid && $DB->record_exists('schoollibrary_loan', ['id' => $loanid, 'schoollibraryid' => $cm->instance])) {
             continue;
@@ -210,7 +214,7 @@ function schoollibrary_seed_demo(): array {
             'studentid' => $studentid,
             'booktitle' => $title,
             'issuedate' => $issue->getTimestamp(),
-            'duedate' => min(schoollibrary_default_due_date($issue), $latestdue)->getTimestamp(),
+            'duedate' => ($due ?? min(schoollibrary_default_due_date($issue), $latestdue))->getTimestamp(),
             'status' => $status,
             'issuedby' => $librarianid,
             'returndate' => $status === 'returned' ? $today->getTimestamp() : null,

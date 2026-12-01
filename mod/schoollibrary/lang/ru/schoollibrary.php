@@ -67,6 +67,7 @@ $string['searchloans'] = 'Поиск по ученику или названию
 $string['status'] = 'Статус';
 $string['statusactive'] = 'Активна';
 $string['statuslost'] = 'Утеряна';
+$string['statusoverdue'] = 'Просрочена';
 $string['statusreturned'] = 'Возвращена';
 $string['student'] = 'Ученик';
 $string['studentwithid'] = '{$a->name} (ID пользователя {$a->id})';

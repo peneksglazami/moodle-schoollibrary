@@ -67,6 +67,7 @@ $string['searchloans'] = 'Search by student or book title';
 $string['status'] = 'Status';
 $string['statusactive'] = 'Active';
 $string['statuslost'] = 'Lost';
+$string['statusoverdue'] = 'Overdue';
 $string['statusreturned'] = 'Returned';
 $string['student'] = 'Student';
 $string['studentwithid'] = '{$a->name} (user ID {$a->id})';

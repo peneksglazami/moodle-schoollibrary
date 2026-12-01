@@ -27,7 +27,7 @@ $search = clean_param($search, PARAM_RAW);
 $group = $_GET['groupid'] ?? '';
 $status = $_GET['status'] ?? '';
 $groups = groups_list_to_menu(groups_get_course_data($course->id)->groups);
-$statuses = ['active', 'returned', 'lost'];
+$statuses = ['active', 'overdue', 'returned', 'lost'];
 if ($group !== '' && (!is_string($group) || !isset($groups[$group]))) {
     throw new moodle_exception('invalidloangroup', 'mod_schoollibrary');
 }
@@ -99,7 +99,7 @@ if ($loans) {
             : s($loan->status);
         $editurl = new moodle_url('/mod/schoollibrary/loan.php', ['id' => $cm->id, 'loanid' => $loan->id]);
         $actions = html_writer::link($editurl, get_string('editloan', 'mod_schoollibrary'));
-        if ($loan->status === 'active') {
+        if (in_array($loan->status, ['active', 'overdue'], true)) {
             $actionurl = new moodle_url('/mod/schoollibrary/loan_status.php', ['id' => $cm->id, 'loanid' => $loan->id]);
             $actionurl->param('action', 'return');
             $actions .= html_writer::link($actionurl, get_string('returnloan', 'mod_schoollibrary'), ['class' => 'ml-3']);
