@@ -3,7 +3,7 @@ title: 'Поиск и фильтры журнала'
 type: feature
 ticket: 5
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '24658646bbb7877b394e370bc9fd2fc19b02d6f9'
 route: full
 route_source: auto

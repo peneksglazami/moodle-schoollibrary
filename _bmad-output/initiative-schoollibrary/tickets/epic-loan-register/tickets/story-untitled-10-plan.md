@@ -3,7 +3,7 @@ title: 'Устранение замечаний по журналу и стен�
 type: bugfix
 ticket: 10
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: '1074f7eee60d729f187defc1c467df7a49d08700'
 route: oneshot
 route_source: auto

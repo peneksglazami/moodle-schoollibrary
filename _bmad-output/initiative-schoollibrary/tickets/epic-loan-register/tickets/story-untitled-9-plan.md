@@ -3,7 +3,7 @@ title: 'Автоматическая просрочка выдач'
 type: feature
 ticket: 9
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '202bf8ed0377388721b76dfb3ae40be7992af564'
 route: full
 route_source: auto

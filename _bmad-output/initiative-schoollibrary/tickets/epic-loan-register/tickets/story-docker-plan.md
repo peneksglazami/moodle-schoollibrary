@@ -3,7 +3,7 @@ title: '1.1 Docker-стенд с установленным модулем и д
 type: feature
 ticket: 1
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '8a45ec830975e6b9f2a9518baf0cc0417744cdad'
 route: full
 route_source: auto

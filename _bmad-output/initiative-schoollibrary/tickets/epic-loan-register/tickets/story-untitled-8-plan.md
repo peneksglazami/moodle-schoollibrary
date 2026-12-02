@@ -3,7 +3,7 @@ title: 'Настраиваемый срок выдачи'
 type: feature
 ticket: 8
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '3fee202190b8f1a2db9487a7b7b1a3b713d304e7'
 route: full
 route_source: auto

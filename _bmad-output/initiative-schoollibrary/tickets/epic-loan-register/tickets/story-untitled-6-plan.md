@@ -3,7 +3,7 @@ title: 'Редактирование выдачи с повторной пров
 type: feature
 ticket: 6
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '3b6d969b62eb87962ea87c8a0777f5c23b28f99e'
 route: full
 route_source: auto

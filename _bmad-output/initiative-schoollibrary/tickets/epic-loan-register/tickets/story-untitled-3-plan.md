@@ -3,7 +3,7 @@ title: '1.3 Создание выдачи с датами и автором'
 type: feature
 ticket: 3
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '9be2a19997eb31603da1711ce361b4e10708ec31'
 route: full
 route_source: auto

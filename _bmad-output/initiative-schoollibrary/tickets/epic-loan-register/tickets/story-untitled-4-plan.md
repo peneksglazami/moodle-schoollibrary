@@ -3,7 +3,7 @@ title: 'Возврат книги и отметка утери'
 type: feature
 ticket: 4
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '54e319214ce93971703c447c1de4003e98aef7ce'
 route: full
 route_source: auto

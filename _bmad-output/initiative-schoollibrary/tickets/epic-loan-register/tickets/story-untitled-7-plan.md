@@ -3,7 +3,7 @@ title: 'Удаление выдачи с подтверждением'
 type: feature
 ticket: 7
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: '367d9ac37dafa7f16fc2fb0ff1c6f632ab9b3fc6'
 route: oneshot
 route_source: auto

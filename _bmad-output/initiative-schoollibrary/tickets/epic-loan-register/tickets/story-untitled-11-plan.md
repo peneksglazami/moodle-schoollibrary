@@ -3,7 +3,7 @@ title: 'Изолированные браузерные автотесты жу�
 type: feature
 ticket: 11
 created: '2026-12-02'
-status: built
+status: done
 baseline_revision: '091925434aacfdbb6275dc6b8170236b415a9afe'
 route: oneshot
 route_source: auto

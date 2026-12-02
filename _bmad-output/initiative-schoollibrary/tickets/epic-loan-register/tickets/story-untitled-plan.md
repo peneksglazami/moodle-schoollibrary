@@ -3,7 +3,7 @@ title: '1.2 Выбор группы и активного ученика'
 type: feature
 ticket: 2
 created: '2026-11-29'
-status: built
+status: done
 baseline_revision: 'ec47c171f80ec04d2d481ac607490541c34a2a0f'
 route: oneshot
 route_source: auto
