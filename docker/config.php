@@ -13,7 +13,7 @@ $CFG->dbpass = getenv('MOODLE_DBPASS');
 $CFG->prefix = 'mdl_';
 $CFG->dboptions = ['dbpersist' => false, 'dbport' => 5432];
 
-$CFG->wwwroot = 'http://localhost:8080';
+$CFG->wwwroot = getenv('MOODLE_WWWROOT') ?: 'http://localhost:8080';
 $CFG->dataroot = '/var/moodledata';
 $CFG->admin = 'admin';
 $CFG->directorypermissions = 02770;

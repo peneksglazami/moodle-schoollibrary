@@ -1,0 +1,8 @@
+services:
+  moodle:
+    environment:
+      MOODLE_WWWROOT: "http://127.0.0.1:${SCHOOLLIBRARY_TEST_PORT:?set the browser test port}"
+    ports: !override
+      - "127.0.0.1:${SCHOOLLIBRARY_TEST_PORT}:80"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-H", "Host: 127.0.0.1:${SCHOOLLIBRARY_TEST_PORT}", "http://127.0.0.1/login/index.php"]
