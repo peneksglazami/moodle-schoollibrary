@@ -406,19 +406,42 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
 }
 
 /**
- * Get the start of a timestamp's calendar day in the site timezone.
+ * Get the boundary for comparing stored due dates in the site timezone.
  *
  * A stored due date before this boundary is overdue, regardless of its time of day.
- * Calendar arithmetic keeps the boundary correct on days with daylight saving changes.
+ * When a clock change crosses the date boundary backwards, timestamps for the
+ * two dates can interleave and must be compared as calendar dates instead.
  *
  * @param int $timestamp Current instant from the Moodle clock.
- * @return int Start of the current site day.
+ * @return array A timestamp boundary and null, or null and a calendar date.
  */
-function schoollibrary_loan_day_start(int $timestamp): int {
-    return (new DateTimeImmutable('@' . $timestamp))
-        ->setTimezone(core_date::get_server_timezone_object())
-        ->setTime(0, 0)
-        ->getTimestamp();
+function schoollibrary_loan_due_boundary(int $timestamp): array {
+    $timezone = core_date::get_server_timezone_object();
+    $now = (new DateTimeImmutable('@' . $timestamp))->setTimezone($timezone);
+    $date = $now->format('Y-m-d');
+    $wallclock = new DateTimeImmutable('@' . ($timestamp + $now->getOffset()));
+    $wallmidnight = $wallclock->setTime(0, 0)->getTimestamp();
+    $transitions = $timezone->getTransitions($wallmidnight - DAYSECS, $wallmidnight + 2 * DAYSECS) ?: [];
+
+    foreach (array_slice($transitions, 1) as $index => $transition) {
+        $before = gmdate('Y-m-d', $transition['ts'] - 1 + $transitions[$index]['offset']);
+        $after = gmdate('Y-m-d', $transition['ts'] + $transition['offset']);
+        if ($after < $before && $after <= $date && $date <= $before) {
+            // An overdue loan stays overdue even while the clock revisits the previous date.
+            return [null, $transition['ts'] <= $timestamp ? $before : $date];
+        }
+    }
+
+    // Midnight can occur twice or be skipped. Find the first instant of this date
+    // across the offset intervals around midnight, independently of the offset now.
+    foreach ($transitions as $index => $transition) {
+        $candidate = max($transition['ts'], $wallmidnight - $transition['offset']);
+        $nexttransition = $transitions[$index + 1]['ts'] ?? PHP_INT_MAX;
+        if ($candidate < $nexttransition && $candidate + $transition['offset'] < $wallmidnight + DAYSECS) {
+            return [$candidate, null];
+        }
+    }
+    return [$now->setTime(0, 0)->getTimestamp(), null];
 }
 
 /**
@@ -436,7 +459,7 @@ function schoollibrary_loan_day_start(int $timestamp): int {
 function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $status = '', string $search = ''): array {
     global $DB;
 
-    $daystart = schoollibrary_loan_day_start(\core\di::get(\core\clock::class)->time());
+    [$daystart, $calendardate] = schoollibrary_loan_due_boundary(\core\di::get(\core\clock::class)->time());
     $namefields = \core_user\fields::for_name()->get_sql('u')->selects;
     $conditions = ['l.schoollibraryid = :instanceid'];
     $params = ['instanceid' => $instanceid];
@@ -447,7 +470,7 @@ function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $stat
     if ($status !== '') {
         $conditions[] = 'l.status = :status';
         $params['status'] = $status === 'overdue' ? 'active' : $status;
-        if ($status === 'active' || $status === 'overdue') {
+        if ($daystart !== null && ($status === 'active' || $status === 'overdue')) {
             $conditions[] = $status === 'overdue' ? 'l.duedate < :daystart' : 'l.duedate >= :daystart';
             $params['daystart'] = $daystart;
         }
@@ -461,9 +484,16 @@ function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $stat
           ORDER BY l.id";
 
     $loans = $DB->get_records_sql($sql, $params);
-    foreach ($loans as $loan) {
-        if ($loan->status === 'active' && $loan->duedate < $daystart) {
-            $loan->status = 'overdue';
+    foreach ($loans as $id => $loan) {
+        if ($loan->status === 'active') {
+            $overdue = $calendardate === null ? $loan->duedate < $daystart
+                : schoollibrary_loan_calendar_day($loan->duedate) < $calendardate;
+            if ($overdue) {
+                $loan->status = 'overdue';
+            }
+        }
+        if ($calendardate !== null && $status !== '' && $loan->status !== $status) {
+            unset($loans[$id]);
         }
     }
     if ($search === '') {
