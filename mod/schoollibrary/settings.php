@@ -42,7 +42,7 @@ if ($ADMIN->fulltree) {
         'mod_schoollibrary/reminderdays',
         get_string('reminderdays', 'mod_schoollibrary'),
         get_string('reminderdays_desc', 'mod_schoollibrary'),
-        3,
+        SCHOOLLIBRARY_DEFAULT_REMINDER_DAYS,
         PARAM_RAW
     ) extends admin_setting_configtext {
         public function validate($data) {

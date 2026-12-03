@@ -8,11 +8,9 @@
 
 namespace mod_schoollibrary;
 
-use core\message\message;
-use core_user;
-use html_writer;
 use mod_schoollibrary\event\loan_created;
 use mod_schoollibrary\event\loan_returned;
+use mod_schoollibrary\local\loan_notification;
 
 /**
  * Send notifications for committed School Library events.
@@ -27,8 +25,6 @@ class observer {
      * @param loan_created|loan_returned $event Committed loan event.
      */
     public static function notify_student(loan_created|loan_returned $event): void {
-        global $CFG;
-
         if (!get_config('mod_schoollibrary', 'enablenotifications')) {
             return;
         }
@@ -43,29 +39,7 @@ class observer {
             return;
         }
 
-        $student = core_user::get_user($event->relateduserid);
-        if (!$student || $student->deleted || $student->suspended) {
-            return;
-        }
-
         $provider = $created ? 'loancreated' : 'loanreturned';
-        $lang = $student->lang ?: $CFG->lang;
-        $strings = get_string_manager();
-        $subject = $strings->get_string($provider . 'subject', 'mod_schoollibrary', null, $lang);
-        $body = $strings->get_string($provider . 'body', 'mod_schoollibrary', $loan->booktitle, $lang);
-        $htmlbody = nl2br(htmlspecialchars($body, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), false);
-
-        $message = new message();
-        $message->component = 'mod_schoollibrary';
-        $message->name = $provider;
-        $message->userfrom = core_user::get_noreply_user();
-        $message->userto = $student;
-        $message->subject = $subject;
-        $message->fullmessage = $body;
-        $message->fullmessageformat = FORMAT_PLAIN;
-        $message->fullmessagehtml = html_writer::tag('p', $htmlbody);
-        $message->smallmessage = $body;
-        $message->notification = 1;
-        message_send($message);
+        loan_notification::send($provider, $event->relateduserid, $loan->booktitle);
     }
 }

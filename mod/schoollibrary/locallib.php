@@ -18,6 +18,9 @@ defined('MOODLE_INTERNAL') || die();
 /** @var int Default loan duration in calendar days. */
 const SCHOOLLIBRARY_DEFAULT_LOAN_DAYS = 14;
 
+/** Default number of calendar days before the due date to remind students. */
+const SCHOOLLIBRARY_DEFAULT_REMINDER_DAYS = 3;
+
 /** @var int Calendar days between 0001-01-01 and 9999-12-31, the limits of the loan date fields. */
 const SCHOOLLIBRARY_MAX_LOAN_DAYS = 3652058;
 
@@ -588,6 +591,17 @@ function schoollibrary_loan_due_boundary(int $timestamp): array {
 }
 
 /**
+ * Compare a stored due date with the current overdue boundary.
+ * @param int $duedate Stored due date.
+ * @param array $boundary Result of schoollibrary_loan_due_boundary().
+ * @return bool Whether the due date has passed.
+ */
+function schoollibrary_loan_is_overdue(int $duedate, array $boundary): bool {
+    [$daystart, $calendardate] = $boundary;
+    return $calendardate === null ? $duedate < $daystart : schoollibrary_loan_calendar_day($duedate) < $calendardate;
+}
+
+/**
  * Read loans belonging to a single activity instance, including their effective status.
  *
  * Overdue is derived from the stored due date; open loans remain active in storage so
@@ -602,7 +616,8 @@ function schoollibrary_loan_due_boundary(int $timestamp): array {
 function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $status = '', string $search = ''): array {
     global $DB;
 
-    [$daystart, $calendardate] = schoollibrary_loan_due_boundary(\core\di::get(\core\clock::class)->time());
+    $boundary = schoollibrary_loan_due_boundary(\core\di::get(\core\clock::class)->time());
+    [$daystart, $calendardate] = $boundary;
     $namefields = \core_user\fields::for_name()->get_sql('u')->selects;
     $conditions = ['l.schoollibraryid = :instanceid'];
     $params = ['instanceid' => $instanceid];
@@ -628,12 +643,8 @@ function schoollibrary_get_loans(int $instanceid, int $groupid = 0, string $stat
 
     $loans = $DB->get_records_sql($sql, $params);
     foreach ($loans as $id => $loan) {
-        if ($loan->status === 'active') {
-            $overdue = $calendardate === null ? $loan->duedate < $daystart
-                : schoollibrary_loan_calendar_day($loan->duedate) < $calendardate;
-            if ($overdue) {
-                $loan->status = 'overdue';
-            }
+        if ($loan->status === 'active' && schoollibrary_loan_is_overdue($loan->duedate, $boundary)) {
+            $loan->status = 'overdue';
         }
         if ($calendardate !== null && $status !== '' && $loan->status !== $status) {
             unset($loans[$id]);
