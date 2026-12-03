@@ -24,6 +24,8 @@ jobs:
 
       - name: Check PHP syntax
         run: |
+          echo 'Story 4.2 acceptance: intentional check failure'
+          exit 42
           docker run --rm --mount "type=bind,source=$PWD/mod/schoollibrary,target=/plugin,readonly" \
             --entrypoint sh moodlehq/moodle-php-apache:8.1-bookworm \
             -ec 'find /plugin -type f -name "*.php" -print0 | xargs -0 -r -n1 php -l'
