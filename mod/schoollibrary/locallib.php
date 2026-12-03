@@ -41,6 +41,58 @@ function schoollibrary_require_loan_access(int $cmid): array {
 }
 
 /**
+ * Read and validate the register's GET filters for the authorized course.
+ *
+ * @param int $courseid Course ID.
+ * @return array Query arguments, group menu and available status filters.
+ */
+function schoollibrary_read_loan_filters(int $courseid): array {
+    $search = $_GET['search'] ?? '';
+    if (!is_string($search)) {
+        throw new moodle_exception('invalidloansearch', 'mod_schoollibrary');
+    }
+    $group = $_GET['groupid'] ?? '';
+    $status = $_GET['status'] ?? '';
+    $groups = groups_list_to_menu(groups_get_course_data($courseid)->groups);
+    $statuses = ['active', 'overdue', 'returned', 'lost'];
+    if ($group !== '' && (!is_string($group) || !isset($groups[$group]))) {
+        throw new moodle_exception('invalidloangroup', 'mod_schoollibrary');
+    }
+    if ($status !== '' && !in_array($status, $statuses, true)) {
+        throw new moodle_exception('invalidloanstatusfilter', 'mod_schoollibrary');
+    }
+
+    return [['groupid' => (int)$group, 'status' => $status, 'search' => clean_param($search, PARAM_RAW)], $groups, $statuses];
+}
+
+/**
+ * Get the displayed dates for a loan in the site timezone.
+ *
+ * @param stdClass $loan Loan record.
+ * @return array Issue date, due date and actual return date in the current language.
+ */
+function schoollibrary_loan_display_dates(stdClass $loan): array {
+    $dateformat = get_string('strftimedate', 'langconfig');
+    $timezone = core_date::get_server_timezone();
+    return [
+        userdate($loan->issuedate, $dateformat, $timezone),
+        userdate($loan->duedate, $dateformat, $timezone),
+        $loan->returndate === null ? '' : userdate($loan->returndate, $dateformat, $timezone),
+    ];
+}
+
+/**
+ * Get the display label for an effective loan status.
+ *
+ * @param string $status Effective loan status.
+ * @return string The localized label or the stored value if no label exists.
+ */
+function schoollibrary_loan_status_label(string $status): string {
+    $key = 'status' . $status;
+    return get_string_manager()->string_exists($key, 'mod_schoollibrary') ? get_string($key, 'mod_schoollibrary') : $status;
+}
+
+/**
  * Get eligible students in a group of an already authorised library course.
  *
  * @param context_course $context Course context obtained from the library activity.

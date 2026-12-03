@@ -19,26 +19,12 @@ require_once(__DIR__ . '/locallib.php');
 $id = required_param('id', PARAM_INT);
 [$course, $cm, $context, $instance] = schoollibrary_require_loan_access($id);
 
-$search = $_GET['search'] ?? '';
-if (!is_string($search)) {
-    throw new moodle_exception('invalidloansearch', 'mod_schoollibrary');
-}
-$search = clean_param($search, PARAM_RAW);
-$group = $_GET['groupid'] ?? '';
-$status = $_GET['status'] ?? '';
-$groups = groups_list_to_menu(groups_get_course_data($course->id)->groups);
-$statuses = ['active', 'overdue', 'returned', 'lost'];
-if ($group !== '' && (!is_string($group) || !isset($groups[$group]))) {
-    throw new moodle_exception('invalidloangroup', 'mod_schoollibrary');
-}
-if ($status !== '' && !in_array($status, $statuses, true)) {
-    throw new moodle_exception('invalidloanstatusfilter', 'mod_schoollibrary');
-}
+[$filters, $groups, $statuses] = schoollibrary_read_loan_filters($course->id);
+$filterparams = array_filter($filters, static fn($value) => $value !== '' && $value !== 0);
 
 $url = new moodle_url('/mod/schoollibrary/view.php');
 $reseturl = new moodle_url($url, ['id' => $cm->id]);
-$filters = array_filter(['search' => $search, 'groupid' => $group, 'status' => $status], static fn($value) => $value !== '');
-$PAGE->set_url($reseturl, $filters);
+$PAGE->set_url($reseturl, $filterparams);
 $PAGE->set_title(get_string('loanregister', 'mod_schoollibrary'));
 $PAGE->set_heading(format_string($course->fullname));
 
@@ -47,15 +33,15 @@ foreach ($groups as $groupid => $name) {
     $groupoptions[] = [
         'value' => $groupid,
         'name' => html_entity_decode(strip_tags($name), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
-        'selected' => (string)$groupid === $group,
+        'selected' => $groupid === $filters['groupid'],
     ];
 }
 $statusoptions = [];
 foreach ($statuses as $value) {
     $statusoptions[] = [
         'value' => $value,
-        'name' => get_string('status' . $value, 'mod_schoollibrary'),
-        'selected' => $value === $status,
+        'name' => schoollibrary_loan_status_label($value),
+        'selected' => $value === $filters['status'],
     ];
 }
 
@@ -74,16 +60,18 @@ echo $OUTPUT->single_button(
     get_string('importloans', 'mod_schoollibrary'),
     'get'
 );
+$exporturl = new moodle_url('/mod/schoollibrary/export.php', ['id' => $cm->id] + $filterparams);
+echo html_writer::link($exporturl, get_string('exportloans', 'mod_schoollibrary'), ['class' => 'btn btn-secondary']);
 echo $OUTPUT->render_from_template('mod_schoollibrary/loan_filters', [
     'action' => $url->out(false),
     'id' => $cm->id,
     'reseturl' => $reseturl->out(false),
-    'searchhtml' => htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true),
+    'searchhtml' => htmlspecialchars($filters['search'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true),
     'groups' => $groupoptions,
     'statuses' => $statusoptions,
 ]);
 
-$loans = schoollibrary_get_loans($instance->id, (int)$group, $status, $search);
+$loans = schoollibrary_get_loans($instance->id, ...$filters);
 if ($loans) {
     $table = new html_table();
     $table->head = [
@@ -96,12 +84,7 @@ if ($loans) {
         get_string('status', 'mod_schoollibrary'),
         get_string('actions'),
     ];
-    $dateformat = get_string('strftimedate', 'langconfig');
-    $timezone = core_date::get_server_timezone();
     foreach ($loans as $loan) {
-        $status = get_string_manager()->string_exists('status' . $loan->status, 'mod_schoollibrary')
-            ? get_string('status' . $loan->status, 'mod_schoollibrary')
-            : s($loan->status);
         $editurl = new moodle_url('/mod/schoollibrary/loan.php', ['id' => $cm->id, 'loanid' => $loan->id]);
         $actions = html_writer::link($editurl, get_string('editloan', 'mod_schoollibrary'));
         if (in_array($loan->status, ['active', 'overdue'], true)) {
@@ -117,16 +100,14 @@ if ($loans) {
             s(fullname($loan)),
             format_string($loan->groupname ?? '', true, ['context' => $context]),
             htmlspecialchars($loan->booktitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true),
-            userdate($loan->issuedate, $dateformat, $timezone),
-            userdate($loan->duedate, $dateformat, $timezone),
-            $loan->returndate === null ? '' : userdate($loan->returndate, $dateformat, $timezone),
-            $status,
+            ...schoollibrary_loan_display_dates($loan),
+            s(schoollibrary_loan_status_label($loan->status)),
             $actions,
         ];
     }
     echo html_writer::table($table);
 } else {
-    echo $OUTPUT->notification(get_string($filters ? 'noloanmatches' : 'noloans', 'mod_schoollibrary'), 'info');
+    echo $OUTPUT->notification(get_string($filterparams ? 'noloanmatches' : 'noloans', 'mod_schoollibrary'), 'info');
 }
 
 echo $OUTPUT->footer();

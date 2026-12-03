@@ -2,17 +2,21 @@
 # requires-python = ">=3.11"
 # dependencies = ["playwright==1.59.0"]
 # ///
-"""Run the loan register and CSV import UI tests against a fresh local Compose stack."""
+"""Run the loan register and CSV exchange UI tests against a fresh local Compose stack."""
 
+import csv
+import io
 import json
 import os
 import socket
 import subprocess
 import sys
 import traceback
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 from typing import Callable, TextIO
+from urllib.parse import urlencode
 from uuid import uuid4
 
 from playwright.sync_api import Browser, Page, expect, sync_playwright
@@ -28,9 +32,48 @@ DEMO_BOOKS = {
 Reporter = Callable[[str], None]
 Scenario = Callable[[Page, str, Reporter], None]
 Query = Callable[[str], str]
+SetClock = Callable[[int], None]
 CSV_FORMAT = Path("_bmad-output/initiative-schoollibrary/tickets/epic-csv-exchange/csv-format.md")
 IMPORT_RU = "Импортировать выдачи из CSV"
 IMPORT_EN = "Import loans from CSV"
+EXPORT_RU = "Экспортировать выдачи в CSV"
+EXPORT_EN = "Export loans to CSV"
+EXPORT_HEADERS_RU = [
+    "Группа", "Ученик", "Название книги", "Дата выдачи", "Плановая дата возврата",
+    "Фактическая дата возврата", "Статус", "Комментарий",
+]
+EXPORT_HEADERS_EN = [
+    "Group", "Student", "Book title", "Loan date", "Due date",
+    "Actual return date", "Status", "Comment",
+]
+EXPORT_SEARCH = "ЭкСпОрТ & CSV"
+EXPORT_TITLE = 'Экспорт & CSV; "том \\"\r\nна русском'
+EXPORT_COMMENT = 'Кириллица; "кавычки \\"\r\nследующая строка'
+EXPORT_FORMULA_TITLE = "=1+1; Экспорт & CSV"
+EXPORT_FORMULA_COMMENT = " \t＋1"
+EXPORT_CLOSE_TITLES = ["Экспорт & CSV возвращена", "Экспорт & CSV утеряна"]
+EXPORT_CUTOFF = int(datetime.fromisoformat("2026-07-25T00:00:00+09:00").timestamp())
+CLOCK_FILE = "/opt/schoollibrary/browser-clock-timestamp"
+EXPORT_CLOCK_BOOTSTRAP = rf"""
+if (in_array($_SERVER['SCRIPT_FILENAME'] ?? '', [
+    "$CFG->dirroot/mod/schoollibrary/view.php",
+    "$CFG->dirroot/mod/schoollibrary/export.php",
+], true) && is_file('{CLOCK_FILE}')) {{
+    $timestamp = (int)file_get_contents('{CLOCK_FILE}');
+    \core\di::set(\core\clock::class, new class($timestamp) implements \core\clock {{
+        public function __construct(private int $timestamp) {{
+        }}
+
+        public function now(): DateTimeImmutable {{
+            return new DateTimeImmutable('@' . $this->time());
+        }}
+
+        public function time(): int {{
+            return $this->timestamp;
+        }}
+    }});
+}}
+"""
 RESTRICTED_REGISTER = r"""<?php
 define('CLI_SCRIPT', true);
 require 'config.php';
@@ -349,6 +392,140 @@ def csv_denied(page: Page, journal: str, report: Reporter, *, query: Query, dest
     report("OK: запрещённый импорт отклоняет прямые GET и POST")
 
 
+def export_fixtures(query: Query, cmid: str, restricted_cmid: str) -> None:
+    query(f"""
+        UPDATE mdl_user SET timezone = 'America/Los_Angeles'
+        WHERE username IN ('demo_librarian', 'demo_manager');
+        INSERT INTO mdl_schoollibrary_loan
+            (schoollibraryid, groupid, studentid, booktitle, issuedate, duedate, returndate, returnedby,
+             status, comment, issuedby)
+        SELECT cm.instance, g.id, student.id, fixture.title,
+               EXTRACT(EPOCH FROM TIMESTAMPTZ '2026-07-20 00:00:00 Asia/Tokyo'),
+               EXTRACT(EPOCH FROM TIMESTAMPTZ '2026-07-24 00:00:00 Asia/Tokyo'),
+               CASE WHEN fixture.status = 'returned'
+                    THEN EXTRACT(EPOCH FROM TIMESTAMPTZ '2026-07-24 00:00:00 Asia/Tokyo') END,
+               CASE WHEN fixture.status = 'returned' THEN librarian.id END,
+               fixture.status, fixture.comment, librarian.id
+          FROM (VALUES
+                   (1, {cmid}, 'a', $csv${EXPORT_TITLE}$csv$, $csv${EXPORT_COMMENT}$csv$, 'active'),
+                   (2, {cmid}, 'a', $csv${EXPORT_FORMULA_TITLE}$csv$, $csv${EXPORT_FORMULA_COMMENT}$csv$, 'active'),
+                   (3, {cmid}, 'a', '{EXPORT_CLOSE_TITLES[0]}', NULL, 'returned'),
+                   (4, {cmid}, 'a', '{EXPORT_CLOSE_TITLES[1]}', NULL, 'lost'),
+                   (5, {cmid}, 'b', 'Экспорт & CSV другая группа', NULL, 'active'),
+                   (6, {cmid}, 'a', 'Книга вне поиска', NULL, 'active'),
+                   (7, {restricted_cmid}, 'a', 'Экспорт & CSV другой экземпляр', NULL, 'active')
+               ) AS fixture(position, cmid, groupkey, title, comment, status)
+          JOIN mdl_course_modules cm ON cm.id = fixture.cmid
+          JOIN mdl_groups g ON g.courseid = cm.course AND g.idnumber = 'schoollibrary-' || fixture.groupkey
+          JOIN mdl_user student ON student.username = 'demo_student_' || fixture.groupkey
+          CROSS JOIN mdl_user librarian
+         WHERE librarian.username = 'demo_librarian'
+         ORDER BY fixture.position;
+    """)
+
+
+def parse_export(content: bytes, headers: list[str]) -> list[list[str]]:
+    records = list(csv.reader(io.StringIO(content.decode("utf-8"), newline=""), delimiter=";", strict=True))
+    assert records[0] == headers, records[0]
+    assert all(len(row) == 8 for row in records), records
+    return records[1:]
+
+
+def export_matches_table(page: Page, label: str, headers: list[str]) -> list[list[str]]:
+    with page.expect_download() as downloaded:
+        page.get_by_role("link", name=label, exact=True).click()
+    download = downloaded.value
+    assert download.suggested_filename == "schoollibrary-loans.csv", download.suggested_filename
+    records = parse_export(download.path().read_bytes(), headers)
+    table = page.locator("table.generaltable tbody tr").evaluate_all(
+        "(rows) => rows.map(row => Array.from(row.cells, cell => cell.textContent))"
+    )
+    from_csv = []
+    for group, student, book, issued, due, returned, status, _ in records:
+        if book == "'" + EXPORT_FORMULA_TITLE:
+            book = EXPORT_FORMULA_TITLE
+        from_csv.append([student, group, book.replace("\r\n", "\n"), issued, due, returned, status])
+    assert from_csv == [row[:7] for row in table], (from_csv, table)
+    return records
+
+
+def export_librarian_scenarios(page: Page, journal: str, report: Reporter, *, set_clock: SetClock) -> None:
+    set_clock(EXPORT_CUTOFF - 1)
+    page.goto(journal)
+    filters = page.locator("#schoollibrary-loan-filters")
+    groupid = filters.locator('select[name="groupid"]').select_option(label="Группа А")[0]
+    filters.locator('select[name="status"]').select_option("active")
+    search = filters.locator('input[name="search"]')
+    search.fill(EXPORT_SEARCH)
+    filters.get_by_role("button", name="Применить фильтры", exact=True).click()
+    # The download uses the filters applied to the displayed list even if the form has unsaved edits.
+    search.fill("Несохранённый поиск")
+    records = export_matches_table(page, EXPORT_RU, EXPORT_HEADERS_RU)
+    assert records == [
+        ["Группа А", "Demo Student A", EXPORT_TITLE, "20 июля 2026", "24 июля 2026", "", "Активна", EXPORT_COMMENT],
+        ["Группа А", "Demo Student A", "'" + EXPORT_FORMULA_TITLE, "20 июля 2026", "24 июля 2026", "",
+         "Активна", "'" + EXPORT_FORMULA_COMMENT],
+    ], records
+    report("OK: CSV совпадает с текущей таблицей, восемь полей, кавычки, переносы и защита от формул")
+
+    search.fill("DEMO STUDENT A")
+    filters.get_by_role("button", name="Применить фильтры", exact=True).click()
+    records = export_matches_table(page, EXPORT_RU, EXPORT_HEADERS_RU)
+    assert EXPORT_TITLE in [row[2] for row in records], records
+    assert all((row[0], row[1], row[6]) == ("Группа А", "Demo Student A", "Активна") for row in records), records
+    search.fill("DEMO STUDENT B")
+    filters.get_by_role("button", name="Применить фильтры", exact=True).click()
+    assert not export_matches_table(page, EXPORT_RU, EXPORT_HEADERS_RU)
+    report("OK: библиотекарь скачивает CSV с совместными фильтрами группы, статуса и поиска по ученику")
+
+    for offset in (-1, 0, 1):
+        set_clock(EXPORT_CUTOFF + offset)
+        open_status = "Активна" if offset < 0 else "Просрочена"
+        open_entries = [(EXPORT_TITLE, open_status), ("'" + EXPORT_FORMULA_TITLE, open_status)]
+        closed_entries = list(zip(EXPORT_CLOSE_TITLES, ["Возвращена", "Утеряна"]))
+        for status, entries in [
+            ("", open_entries + closed_entries),
+            ("active", open_entries if offset < 0 else []),
+            ("overdue", open_entries if offset >= 0 else []),
+        ]:
+            params = urlencode({"groupid": groupid, "search": EXPORT_SEARCH, "status": status})
+            page.goto(f"{journal}&{params}")
+            if not entries:
+                expect(page.get_by_text("Нет выдач, соответствующих поиску и фильтрам.")).to_be_visible()
+            records = export_matches_table(page, EXPORT_RU, EXPORT_HEADERS_RU)
+            assert [(row[2], row[6]) for row in records] == entries, (offset, status, records)
+            for row in records:
+                assert row[5] == ("24 июля 2026" if row[6] == "Возвращена" else ""), row
+    report("OK: 23:59:59, 00:00:00 и 00:00:01 по времени сайта, фильтры и CSV только с заголовком")
+
+
+def export_manager_scenario(page: Page, journal: str, report: Reporter, *, restricted_url: str) -> None:
+    params = urlencode({"lang": "en", "search": "DEMO STUDENT B", "status": "returned"})
+    page.goto(f"{journal}&{params}")
+    records = export_matches_table(page, EXPORT_EN, EXPORT_HEADERS_EN)
+    assert [(row[1], row[2], row[6]) for row in records] == [("Demo Student B", "The Secret Garden", "Returned")]
+    response = page.request.get(
+        restricted_url, headers={"If-Modified-Since": "Fri, 01 Jan 2100 00:00:00 GMT", "If-None-Match": "*"},
+    )
+    assert response.status == 200, response.status
+    assert "no-store" in response.headers.get("cache-control", "").lower(), response.headers
+    assert "last-modified" not in response.headers and "etag" not in response.headers, response.headers
+    assert response.headers.get("content-type", "").lower() == "text/csv; charset=utf-8", response.headers
+    assert response.headers.get("content-disposition", "").startswith("attachment;"), response.headers
+    records = parse_export(response.body(), EXPORT_HEADERS_EN)
+    assert [(row[2], row[6]) for row in records] == [("Экспорт & CSV другой экземпляр", "Overdue")], records
+    report("OK: менеджер скачивает выборку по ученику; прямой запрос возвращает CSV только выбранного экземпляра")
+    report("OK: условный запрос получает CSV со статусом 200 и no-store, без Last-Modified и ETag")
+
+
+def export_denied(page: Page, journal: str, report: Reporter, *, destination: str | None = None) -> None:
+    url = destination or journal.replace("/view.php?", "/export.php?")
+    response = page.request.get(url)
+    assert "content-disposition" not in response.headers, response.headers
+    assert "Управлять выдачами книг" in response.text(), response.text()
+    report("OK: Moodle отклоняет прямое скачивание без права на экземпляр")
+
+
 def run_scenario(
     browser: Browser, root: str, journal: str, username: str, scenario: Scenario, output: Path, report: Reporter,
 ) -> None:
@@ -443,6 +620,14 @@ def run(output: Path, project: str, log: TextIO) -> None:
         if not restricted_cmid.isdecimal():
             raise RuntimeError(f"Failed to create a register with restricted permissions: {restricted_cmid}")
         restricted_url = f"{root}/mod/schoollibrary/import.php?id={restricted_cmid}"
+        restricted_export = f"{root}/mod/schoollibrary/export.php?id={restricted_cmid}"
+        compose_run(
+            "exec", "-T", "moodle", "tee", "-a", "/var/www/html/config.php", script=EXPORT_CLOCK_BOOTSTRAP,
+        )
+
+        def set_clock(timestamp: int) -> None:
+            compose_run("exec", "-T", "moodle", "tee", CLOCK_FILE, script=f"{timestamp}\n")
+
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel="chrome")
             run_scenario(browser, root, journal, "demo_librarian", librarian_scenarios, output, report)
@@ -454,6 +639,23 @@ def run(output: Path, project: str, log: TextIO) -> None:
             run_scenario(
                 browser, root, journal, "demo_librarian", partial(csv_denied, query=query, destination=restricted_url),
                 output, report,
+            )
+            compose_run("exec", "-T", "-u", "www-data", "moodle", "php", "admin/cli/cfg.php",
+                        "--name=timezone", "--set=Asia/Tokyo")
+            export_fixtures(query, cmid, restricted_cmid)
+            run_scenario(
+                browser, root, journal, "demo_librarian", partial(export_librarian_scenarios, set_clock=set_clock),
+                output, report,
+            )
+            run_scenario(
+                browser, root, journal, "demo_manager", partial(export_manager_scenario, restricted_url=restricted_export),
+                output, report,
+            )
+            for username in ("demo_student_a", "demo_teacher"):
+                run_scenario(browser, root, journal, username, export_denied, output, report)
+            run_scenario(
+                browser, root, journal, "demo_librarian",
+                partial(export_denied, destination=restricted_export), output, report,
             )
     finally:
         active_error = sys.exception()
