@@ -33,7 +33,7 @@ Reporter = Callable[[str], None]
 Scenario = Callable[[Page, str, Reporter], None]
 Query = Callable[[str], str]
 SetClock = Callable[[int], None]
-CSV_FORMAT = Path("_bmad-output/initiative-schoollibrary/tickets/epic-csv-exchange/csv-format.md")
+CSV_EXAMPLE = Path("docs/examples/schoollibrary-loans.csv")
 IMPORT_RU = "Импортировать выдачи из CSV"
 IMPORT_EN = "Import loans from CSV"
 EXPORT_RU = "Экспортировать выдачи в CSV"
@@ -52,6 +52,7 @@ EXPORT_COMMENT = 'Кириллица; "кавычки \\"\r\nследующая 
 EXPORT_FORMULA_TITLE = "=1+1; Экспорт & CSV"
 EXPORT_FORMULA_COMMENT = " \t＋1"
 EXPORT_CLOSE_TITLES = ["Экспорт & CSV возвращена", "Экспорт & CSV утеряна"]
+CSV_ACCEPTANCE_TIME = int(datetime.fromisoformat("2026-12-03T12:00:00+00:00").timestamp())
 EXPORT_CUTOFF = int(datetime.fromisoformat("2026-07-25T00:00:00+09:00").timestamp())
 CLOCK_FILE = "/opt/schoollibrary/browser-clock-timestamp"
 EXPORT_CLOCK_BOOTSTRAP = rf"""
@@ -176,7 +177,7 @@ def import_url(journal: str) -> str:
     return journal.replace("/view.php?", "/import.php?")
 
 
-def select_csv(page: Page, content: str | bytes, button: str) -> None:
+def select_csv(page: Page, content: str | bytes | Path, button: str) -> None:
     page.locator('input[name="csvfilechoose"]').click()
     picker = page.locator(".file-picker.fp-generallayout")
     # Moodle may reopen the upload repository automatically. Selecting it again would replace the file input.
@@ -186,16 +187,19 @@ def select_csv(page: Page, content: str | bytes, button: str) -> None:
     if not file_input.is_visible():
         upload_link = "Upload a file" if button == IMPORT_EN else "Загрузить файл"
         picker.get_by_role("link", name=upload_link, exact=True).click()
-    file_input.set_input_files({
-        "name": f"loans-{uuid4().hex[:8]}.csv",
-        "mimeType": "text/csv",
-        "buffer": content.encode() if isinstance(content, str) else content,
-    })
+    if isinstance(content, Path):
+        file_input.set_input_files(content)
+    else:
+        file_input.set_input_files({
+            "name": f"loans-{uuid4().hex[:8]}.csv",
+            "mimeType": "text/csv",
+            "buffer": content.encode() if isinstance(content, str) else content,
+        })
     picker.locator(".fp-upload-btn").click()
     expect(picker).to_be_hidden()
 
 
-def upload_csv(page: Page, content: str | bytes, button: str = IMPORT_RU) -> None:
+def upload_csv(page: Page, content: str | bytes | Path, button: str = IMPORT_RU) -> None:
     select_csv(page, content, button)
     page.get_by_role("button", name=button, exact=True).click()
 
@@ -236,7 +240,7 @@ def imported_loans(query: Query, cmid: str, author: str) -> list:
 def csv_librarian_scenarios(page: Page, journal: str, report: Reporter, *, query: Query) -> None:
     initial = import_state(query)
     url = import_url(journal)
-    csv = CSV_FORMAT.read_text(encoding="utf-8").split("```csv\n", 1)[1].split("```", 1)[0]
+    csv = CSV_EXAMPLE.read_text(encoding="utf-8")
     header, first, _ = csv.splitlines()
 
     page.goto(journal)
@@ -310,11 +314,12 @@ def csv_librarian_scenarios(page: Page, journal: str, report: Reporter, *, query
         """)
     report("OK: отчёт перечисляет строки, поля и причины, включая неоднозначный email")
 
-    upload_csv(page, "\ufeff" + csv.replace("\n", "\r\n"))
+    upload_csv(page, CSV_EXAMPLE)
     expect(page).to_have_url(journal)
     expect(page.get_by_role("alert").filter(has_text="Количество импортированных выдач — 2.")).to_be_visible()
-    for title in ("Остров сокровищ; часть 1", "Денискины рассказы"):
-        expect(page.get_by_role("cell", name=title, exact=True)).to_be_visible()
+    for group, book in (("Группа А", "Остров сокровищ; часть 1"), ("Группа Б", "Денискины рассказы")):
+        row = page.get_by_role("row").filter(has=page.get_by_role("cell", name=book, exact=True))
+        expect(row.get_by_role("cell", name=group, exact=True)).to_be_visible()
     cmid = journal.rsplit("=", 1)[1]
     assert imported_loans(query, cmid, "demo_librarian") == [
         ["Группа А", "demo_student_a", "Остров сокровищ; часть 1",
@@ -322,7 +327,20 @@ def csv_librarian_scenarios(page: Page, journal: str, report: Reporter, *, query
         ["Группа Б", "demo_student_b", "Денискины рассказы",
          "2026-12-02", "2026-12-11", None, "active", None, None],
     ]
-    report("OK: пример CSV, две открытые выдачи, настроенный срок, автор и события source=csv")
+    report(f"OK: {CSV_EXAMPLE}, две открытые выдачи, настроенный срок, автор и события source=csv")
+
+    filters = page.locator("#schoollibrary-loan-filters")
+    filters.locator('select[name="groupid"]').select_option(label="Группа Б")
+    filters.locator('input[name="search"]').fill("Денискины рассказы")
+    filters.get_by_role("button", name="Применить фильтры", exact=True).click()
+    records = export_matches_table(page, EXPORT_RU, EXPORT_HEADERS_RU)
+    assert len(records) == 1, records
+    group, student, book, issued, due, returned, status, comment = records[0]
+    assert [group, student, book, issued, due, returned, comment] == [
+        "Группа Б", "Demo Student B", "Денискины рассказы", "2 декабря 2026", "11 декабря 2026", "", "",
+    ], records
+    assert status == "Активна", records
+    report(f"OK: экспорт одной импортированной выдачи совпадает с журналом: {book}, {issued}, {due}, {status}")
 
 
 def csv_manager_scenario(page: Page, journal: str, report: Reporter, *, query: Query) -> None:
@@ -341,9 +359,9 @@ def csv_manager_scenario(page: Page, journal: str, report: Reporter, *, query: Q
     page.goto(url)
 
     csv = (
-        "student_email;issued_on;group;book\n"
-        'DEMO_STUDENT_A@example.test;02.12.2026;Группа А;"CSV ""quote""\r\nsecond line"\n'
-        "demo_student_b@example.test;2026-12-02;Группа Б;CSV temporarily rejected\n"
+        "\ufeffstudent_email;issued_on;group;book\r\n"
+        'DEMO_STUDENT_A@example.test;02.12.2026;Группа А;"CSV ""quote""\r\nsecond line"\r\n'
+        "demo_student_b@example.test;2026-12-02;Группа Б;CSV temporarily rejected\r\n"
     )
     query("""
         ALTER TABLE mdl_schoollibrary_loan ADD CONSTRAINT browser_reject_second_csv_loan
@@ -632,6 +650,7 @@ def run(output: Path, project: str, log: TextIO) -> None:
             browser = playwright.chromium.launch(channel="chrome")
             run_scenario(browser, root, journal, "demo_librarian", librarian_scenarios, output, report)
             run_scenario(browser, root, journal, "demo_student_a", student_scenario, output, report)
+            set_clock(CSV_ACCEPTANCE_TIME)
             run_scenario(browser, root, journal, "demo_librarian", partial(csv_librarian_scenarios, query=query), output, report)
             run_scenario(browser, root, journal, "demo_manager", partial(csv_manager_scenario, query=query), output, report)
             for username in ("demo_student_a", "demo_teacher"):

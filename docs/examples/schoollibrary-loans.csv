@@ -1,0 +1,3 @@
+group;student_email;book;issued_on;due_on;comment
+Группа А;demo_student_a@example.test;"Остров сокровищ; часть 1";2026-12-02;16.12.2026;Перенос из журнала
+Группа Б;demo_student_b@example.test;Денискины рассказы;02.12.2026;;
