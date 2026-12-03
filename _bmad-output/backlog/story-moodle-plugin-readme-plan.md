@@ -3,7 +3,7 @@ title: 'Переработать README как руководство по пл�
 type: chore
 ticket: 1
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: '2dcb731638abcabdaa234fbf1dde65ac4145d23e'
 route: full
 route_source: auto
