@@ -22,6 +22,12 @@ $messageproviders = [
             'email' => MESSAGE_PERMITTED,
         ],
     ],
+    'loanoverdue' => [
+        'defaults' => [
+            'popup' => MESSAGE_PERMITTED | MESSAGE_DEFAULT_ENABLED,
+            'email' => MESSAGE_PERMITTED,
+        ],
+    ],
     'loanreminder' => [
         'defaults' => [
             'popup' => MESSAGE_PERMITTED | MESSAGE_DEFAULT_ENABLED,

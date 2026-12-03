@@ -34,6 +34,7 @@
         <FIELD NAME="issuedby" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="returnedby" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
         <FIELD NAME="remindersent" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Time the due date reminder was sent"/>
+        <FIELD NAME="overduesent" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Time the overdue notification was sent"/>
       </FIELDS>
       <KEYS>
         <KEY NAME="primary" TYPE="primary" FIELDS="id"/>

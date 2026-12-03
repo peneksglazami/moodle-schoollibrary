@@ -14,10 +14,11 @@ use core\task\scheduled_task;
 use DateTimeImmutable;
 use DateTimeZone;
 use mod_schoollibrary\local\loan_notification;
+use stdClass;
 use Throwable;
 
 /**
- * Notify students once per open loan as its due date approaches.
+ * Notify students about approaching and missed due dates for open loans.
  *
  * @package    mod_schoollibrary
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -28,7 +29,7 @@ class send_loan_reminders extends scheduled_task {
         return get_string('tasksendloanreminders', 'mod_schoollibrary');
     }
 
-    /** Find due reminders and process every eligible loan. */
+    /** Find open loans that are due for a notification. */
     public function execute(): void {
         global $CFG, $DB;
 
@@ -43,18 +44,22 @@ class send_loan_reminders extends scheduled_task {
         $now = $clock->time();
         $boundary = schoollibrary_loan_due_boundary($now);
         $days = self::get_reminder_days();
-        $select = 'status = :status AND remindersent IS NULL';
+        $select = 'status = :status';
         $params = ['status' => 'active'];
         if ($boundary[0] !== null) {
-            $select .= ' AND duedate >= :daystart';
-            $params['daystart'] = $boundary[0];
+            $select .= ' AND ((overduesent IS NULL AND duedate < :overduestart)
+                          OR (remindersent IS NULL AND duedate >= :reminderstart))';
+            $params['overduestart'] = $boundary[0];
+            $params['reminderstart'] = $boundary[0];
+        } else {
+            $select .= ' AND (overduesent IS NULL OR remindersent IS NULL)';
         }
 
-        $loans = $DB->get_recordset_select('schoollibrary_loan', $select, $params, 'id', 'id, duedate');
+        $loans = $DB->get_recordset_select('schoollibrary_loan', $select, $params, 'id', 'id, duedate, remindersent, overduesent');
         try {
             foreach ($loans as $loan) {
-                if (self::is_in_window($loan->duedate, $now, $boundary, $days)) {
-                    self::send_reminder($loan->id, $clock);
+                if (self::get_notification($loan, $now, $boundary, $days) !== null) {
+                    self::send_notification($loan->id, $clock);
                 }
             }
         } finally {
@@ -69,23 +74,26 @@ class send_loan_reminders extends scheduled_task {
     }
 
     /**
-     * Check the calendar window for a stored due date.
-     * @param int $duedate Stored due date.
+     * Choose a notification that is due and has not already been sent for the loan.
+     * @param stdClass $loan Loan with its due date and send markers.
      * @param int $now Current instant from the Moodle clock.
      * @param array $boundary Result of schoollibrary_loan_due_boundary().
      * @param int $days Configured number of calendar days before the due date.
-     * @return bool Whether the reminder can be sent now.
+     * @return array|null Message provider and send marker field, or null when nothing is due.
      */
-    private static function is_in_window(int $duedate, int $now, array $boundary, int $days): bool {
-        if (schoollibrary_loan_is_overdue($duedate, $boundary)) {
-            return false;
+    private static function get_notification(stdClass $loan, int $now, array $boundary, int $days): ?array {
+        if (schoollibrary_loan_is_overdue($loan->duedate, $boundary)) {
+            return $loan->overduesent === null ? ['loanoverdue', 'overduesent'] : null;
+        }
+        if ($loan->remindersent !== null) {
+            return null;
         }
 
         // Compare the date labels in UTC. Their distance is independent of clock changes
         // and can be compared even when the configured lead time is very large.
         $today = self::utc_midnight($boundary[1] ?? schoollibrary_loan_calendar_day($now));
-        $due = self::utc_midnight(schoollibrary_loan_calendar_day($duedate));
-        return $today->diff($due)->days <= $days;
+        $due = self::utc_midnight(schoollibrary_loan_calendar_day($loan->duedate));
+        return $today->diff($due)->days <= $days ? ['loanreminder', 'remindersent'] : null;
     }
 
     /**
@@ -103,17 +111,31 @@ class send_loan_reminders extends scheduled_task {
      * @param int $loanid Identifier of the candidate loan.
      * @param clock $clock Moodle clock for the current instant.
      */
-    private static function send_reminder(int $loanid, clock $clock): void {
+    private static function send_notification(int $loanid, clock $clock): void {
         global $DB;
 
-        $lock = schoollibrary_acquire_loan_lock($loanid);
+        try {
+            $lock = schoollibrary_acquire_loan_lock($loanid);
+        } catch (\moodle_exception $exception) {
+            if ($exception->errorcode !== 'loanlocktimeout' || $exception->module !== 'mod_schoollibrary') {
+                throw $exception;
+            }
+            mtrace("Skipping School Library loan {$loanid} after a lock timeout.");
+            return;
+        }
+
         try {
             $loan = $DB->get_record('schoollibrary_loan', ['id' => $loanid, 'status' => 'active']);
-            $now = $clock->time();
-            if (!$loan || $loan->remindersent !== null || !get_config('mod_schoollibrary', 'enablenotifications')
-                    || !self::is_in_window($loan->duedate, $now, schoollibrary_loan_due_boundary($now), self::get_reminder_days())) {
+            if (!$loan || !get_config('mod_schoollibrary', 'enablenotifications')) {
                 return;
             }
+
+            $now = $clock->time();
+            $notification = self::get_notification($loan, $now, schoollibrary_loan_due_boundary($now), self::get_reminder_days());
+            if ($notification === null) {
+                return;
+            }
+            [$provider, $field] = $notification;
 
             $transaction = $DB->start_delegated_transaction();
             try {
@@ -122,8 +144,8 @@ class send_loan_reminders extends scheduled_task {
                     'duedate' => schoollibrary_loan_calendar_day($loan->duedate),
                     'booktitle' => $loan->booktitle,
                 ];
-                if (loan_notification::send('loanreminder', $loan->studentid, $data)) {
-                    $DB->set_field('schoollibrary_loan', 'remindersent', $now, ['id' => $loanid]);
+                if (loan_notification::send($provider, $loan->studentid, $data)) {
+                    $DB->set_field('schoollibrary_loan', $field, $now, ['id' => $loanid]);
                     // Removing the whole activity can delete the loan without taking this lock.
                     if (!$DB->record_exists('schoollibrary_loan', ['id' => $loanid])) {
                         throw new \moodle_exception('loanmissing', 'mod_schoollibrary');

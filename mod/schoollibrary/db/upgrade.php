@@ -33,5 +33,15 @@ function xmldb_schoollibrary_upgrade($oldversion): bool {
         upgrade_mod_savepoint(true, 2026120303, 'schoollibrary');
     }
 
+    if ($oldversion < 2026120304) {
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('schoollibrary_loan');
+        $field = new xmldb_field('overduesent', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'remindersent');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        upgrade_mod_savepoint(true, 2026120304, 'schoollibrary');
+    }
+
     return true;
 }
