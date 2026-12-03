@@ -3,7 +3,7 @@ title: 'Уведомления о выдаче и возврате'
 type: feature
 ticket: 1
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: '03b48ca5ff4def80be1e168967f5b247a4d03873'
 route: full
 route_source: auto
@@ -68,6 +68,8 @@ context: []
 | Журналы проверки | low | reject | `test-results/` хранит локальные материалы прогона, поэтому ссылки доступны в той же рабочей копии. Ручные шаги ниже воспроизводимы из чистой копии. |
 
 ## Verification
+
+Пользователь подтвердил успешную ручную приёмку истории 3.1 «Уведомления о выдаче и возврате».
 
 - `php -l` для всех PHP-файлов модуля и `git diff --check` прошли.
 - `uv run docker/browser/run.py` прошёл на Moodle 4.4.1 и PHP 8.1.34. [Журнал регрессии](../../../../../test-results/schoollibrary-browser-a3f48c8235f5/run.log).
