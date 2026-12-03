@@ -261,6 +261,10 @@ function schoollibrary_create_loan(
     $transaction = $DB->start_delegated_transaction();
     try {
         $event = schoollibrary_insert_loan($context, $loan);
+        $loan->id = $event->objectid;
+        $loan->returndate = null;
+        $loan->returnedby = null;
+        $event->add_record_snapshot('schoollibrary_loan', $loan);
         $event->trigger();
     } catch (Throwable $exception) {
         $transaction->rollback($exception);
@@ -527,11 +531,13 @@ function schoollibrary_close_loan(int $cmid, int $loanid, bool $returned, string
                 throw new moodle_exception('loanmissing', 'mod_schoollibrary');
             }
             if ($returned) {
-                \mod_schoollibrary\event\loan_returned::create([
+                $event = \mod_schoollibrary\event\loan_returned::create([
                     'context' => $context,
                     'objectid' => $loan->id,
                     'relateduserid' => $loan->studentid,
-                ])->trigger();
+                ]);
+                $event->add_record_snapshot('schoollibrary_loan', (object) array_replace((array) $loan, (array) $update));
+                $event->trigger();
             }
         } catch (Throwable $exception) {
             $transaction->rollback($exception);
