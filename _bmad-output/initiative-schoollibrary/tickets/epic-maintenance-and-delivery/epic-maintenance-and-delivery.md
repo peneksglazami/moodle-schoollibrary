@@ -33,3 +33,4 @@ risk: medium
 ## References
 
 - Родительская инициатива — [требования](../../initiative-schoollibrary.md#requirements).
+- Из принятой истории 2.3 в комплект сдачи входят [проверенный CSV](../../../../docs/examples/schoollibrary-loans.csv) и [инструкция по импорту и сверке экспорта](../../../../docs/examples/csv-acceptance.md).

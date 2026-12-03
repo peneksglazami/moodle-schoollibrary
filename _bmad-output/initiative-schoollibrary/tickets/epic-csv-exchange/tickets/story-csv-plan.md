@@ -3,7 +3,7 @@ title: 'Пример CSV для сдачи и сквозная проверка 
 type: chore
 ticket: '3'
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: 'a798e2b962fa2db82cc2ff7aa37406470eacd826'
 route: oneshot
 route_source: auto
@@ -48,3 +48,10 @@ context: []
 Прогон после ревью `uv run docker/browser/run.py` завершился с кодом 0 на Moodle 4.4.1 (Build: 20240610) и PHP 8.1.34. Уведомление о двух сохранённых строках и обе группы подтверждены. Выгрузка группы Б по запросу «Денискины рассказы» содержала одну строку с датами 2 и 11 декабря 2026, пустой фактической датой и статусом «Активна». Таблица журнала показала те же значения. Изолированный проект удалён после прогона. Журнал проверки: `test-results/schoollibrary-browser-91f20924d09e/run.log`.
 
 Проверка CSV через Python подтвердила UTF-8, шесть полей в каждой строке, две строки данных, пустой `due_on` во второй строке и совпадение с примером в `csv-format.md`.
+
+## Приёмка и передача в эпик 4
+
+Пользователь принял историю 2.3.
+
+- Проверенный CSV — [docs/examples/schoollibrary-loans.csv](../../../../../docs/examples/schoollibrary-loans.csv).
+- Инструкция по импорту и сверке экспорта — [docs/examples/csv-acceptance.md](../../../../../docs/examples/csv-acceptance.md).
