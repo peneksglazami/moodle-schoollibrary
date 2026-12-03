@@ -36,9 +36,11 @@ $check = static function (bool $passed, string $scenario): void {
         throw new RuntimeException($scenario);
     }
 };
+$moodle = getenv('SCHOOLLIBRARY_EXPECTED_MOODLE') ?: '4.4.1';
+$php = getenv('SCHOOLLIBRARY_EXPECTED_PHP') ?: '8.1';
 $check(
-    str_starts_with($CFG->release, '4.4.1 ') && PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 1 && $CFG->noemailever,
-    'Use an isolated Moodle 4.4.1 installation with PHP 8.1 and outgoing email disabled.'
+    str_starts_with($CFG->release, "$moodle ") && (PHP_VERSION === $php || str_starts_with(PHP_VERSION, "$php.")) && $CFG->noemailever,
+    "Use an isolated Moodle $moodle installation with PHP $php and outgoing email disabled."
 );
 
 $component = 'mod_schoollibrary';

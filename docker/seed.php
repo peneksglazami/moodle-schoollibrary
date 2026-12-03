@@ -180,7 +180,8 @@ function schoollibrary_seed_demo(): array {
         set_config('democmid', $cm->id, 'mod_schoollibrary');
     }
 
-    $now = new DateTimeImmutable('now', core_date::get_server_timezone_object());
+    $timezone = core_date::get_server_timezone_object();
+    $now = (new DateTimeImmutable(getenv('SCHOOLLIBRARY_SEED_INSTANT') ?: 'now', $timezone))->setTimezone($timezone);
     $today = $now->setTime(0, 0);
     $latestdue = new DateTimeImmutable('9999-12-31', $now->getTimezone());
     $demoloans = [

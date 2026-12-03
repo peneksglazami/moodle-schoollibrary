@@ -3,6 +3,19 @@ set -eu
 
 install -d -o www-data -g www-data -m 2770 /var/moodledata /var/moodledata/lang
 
+if [ "${1:-}" = "--with-package-demo" ]; then
+    test -f /opt/schoollibrary-package/version.php
+    if [ ! -e "$SCHOOLLIBRARY_MODULE_PATH" ]; then
+        package_stage=$(mktemp -d "${SCHOOLLIBRARY_MODULE_PATH}.XXXXXX")
+        trap 'rm -rf -- "$package_stage"' EXIT
+        cp -R /opt/schoollibrary-package "$package_stage/schoollibrary"
+        mv -T "$package_stage/schoollibrary" "$SCHOOLLIBRARY_MODULE_PATH"
+        rmdir "$package_stage"
+        trap - EXIT
+    fi
+    diff -qr /opt/schoollibrary-package "$SCHOOLLIBRARY_MODULE_PATH"
+fi
+
 if [ ! -f /var/moodledata/lang/ru/langconfig.php ]; then
     langdir=$(runuser -u www-data -- mktemp -d /var/moodledata/lang/.ru.XXXXXX)
     trap 'rm -rf -- "$langdir"' EXIT

@@ -33,8 +33,10 @@ $check = static function (bool $passed, string $scenario): void {
     }
 };
 $component = 'mod_schoollibrary';
-$check(str_starts_with($CFG->release, '4.4.1 ') && PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 1,
-    'The acceptance environment must use Moodle 4.4.1 and PHP 8.1.');
+$moodle = getenv('SCHOOLLIBRARY_EXPECTED_MOODLE') ?: '4.4.1';
+$php = getenv('SCHOOLLIBRARY_EXPECTED_PHP') ?: '8.1';
+$check(str_starts_with($CFG->release, "$moodle ") && (PHP_VERSION === $php || str_starts_with(PHP_VERSION, "$php.")),
+    "The acceptance environment must use Moodle $moodle and PHP $php.");
 $check($CFG->noemailever && get_config($component, 'democmid') && getenv('SCHOOLLIBRARY_BACKUP_TEST') === '1',
     'Set SCHOOLLIBRARY_BACKUP_TEST=1 on an isolated demo installation.');
 session_manager::set_user(get_admin());

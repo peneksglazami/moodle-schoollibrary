@@ -31,8 +31,10 @@ $check = static function (bool $passed, string $scenario): void {
     }
 };
 $component = 'mod_schoollibrary';
-$check(str_starts_with($CFG->release, '4.4.1 ') && PHP_MAJOR_VERSION === 8 && PHP_MINOR_VERSION === 1,
-    'The acceptance environment must use Moodle 4.4.1 and PHP 8.1.');
+$moodle = getenv('SCHOOLLIBRARY_EXPECTED_MOODLE') ?: '4.4.1';
+$php = getenv('SCHOOLLIBRARY_EXPECTED_PHP') ?: '8.1';
+$check(str_starts_with($CFG->release, "$moodle ") && (PHP_VERSION === $php || str_starts_with(PHP_VERSION, "$php.")),
+    "The acceptance environment must use Moodle $moodle and PHP $php.");
 $check($CFG->noemailever && $DB->count_records('schoollibrary_loan') === 4
     && !$DB->record_exists('notifications', ['component' => $component]),
     'Start with a fresh isolated Compose project containing just the four seeded loans.');

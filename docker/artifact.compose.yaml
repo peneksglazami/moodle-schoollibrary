@@ -2,7 +2,7 @@ services:
   moodle:
     build:
       target: moodle-base
-    command: ["/usr/local/bin/schoollibrary-start", "--without-demo"]
+    command: ["/usr/local/bin/schoollibrary-start", "${SCHOOLLIBRARY_ARTIFACT_MODE:---without-demo}"]
     volumes:
       - type: bind
         source: ${SCHOOLLIBRARY_PACKAGE_DIR:?set the path to the unpacked schoollibrary directory}

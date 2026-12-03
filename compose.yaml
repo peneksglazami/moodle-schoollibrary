@@ -2,7 +2,7 @@ name: moodle-schoollibrary-clean
 
 services:
   db:
-    image: postgres:16
+    image: ${SCHOOLLIBRARY_POSTGRES_IMAGE:-postgres:16}
     environment:
       POSTGRES_DB: moodle
       POSTGRES_USER: moodle
@@ -19,11 +19,23 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      additional_contexts:
+        moodle-downloads: ${SCHOOLLIBRARY_MOODLE_DOWNLOADS:-docker}
+      args:
+        MOODLE_PHP_IMAGE: ${SCHOOLLIBRARY_PHP_IMAGE:-moodlehq/moodle-php-apache:8.1-bookworm}
+        MOODLE_BRANCH: ${SCHOOLLIBRARY_MOODLE_BRANCH:-404}
+        MOODLE_RELEASE: ${SCHOOLLIBRARY_MOODLE_RELEASE:-4.4.1}
+        MOODLE_SHA256: ${SCHOOLLIBRARY_MOODLE_SHA256:-fa9cc3ad2326f95e291337b5de627f7b285ac5cbe7986fde9e8d1cb024538ac5}
+        MOODLE_LANG_BRANCH: ${SCHOOLLIBRARY_LANG_BRANCH:-4.4}
+        MOODLE_WEBROOT: ${SCHOOLLIBRARY_MOODLE_WEBROOT:-.}
     depends_on:
       db:
         condition: service_healthy
     environment:
       MOODLE_DBPASS: moodle-local
+      SCHOOLLIBRARY_EXPECTED_MOODLE: ${SCHOOLLIBRARY_MOODLE_RELEASE:-4.4.1}
+      SCHOOLLIBRARY_EXPECTED_PHP: ${SCHOOLLIBRARY_EXPECTED_PHP:-8.1}
+      SCHOOLLIBRARY_SEED_INSTANT: ${SCHOOLLIBRARY_SEED_INSTANT:-}
     ports:
       - "127.0.0.1:8080:80"
     volumes:

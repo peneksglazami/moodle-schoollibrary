@@ -4,7 +4,9 @@
 # ///
 """Run the loan register and CSV exchange UI tests against a fresh local Compose stack."""
 
+import argparse
 import csv
+import hashlib
 import io
 import json
 import os
@@ -12,12 +14,14 @@ import socket
 import subprocess
 import sys
 import traceback
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, TextIO
 from urllib.parse import urlencode
 from uuid import uuid4
+from zipfile import ZipFile
 
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 
@@ -56,10 +60,8 @@ CSV_ACCEPTANCE_TIME = int(datetime.fromisoformat("2026-12-03T12:00:00+00:00").ti
 EXPORT_CUTOFF = int(datetime.fromisoformat("2026-07-25T00:00:00+09:00").timestamp())
 CLOCK_FILE = "/opt/schoollibrary/browser-clock-timestamp"
 EXPORT_CLOCK_BOOTSTRAP = rf"""
-if (in_array($_SERVER['SCRIPT_FILENAME'] ?? '', [
-    "$CFG->dirroot/mod/schoollibrary/view.php",
-    "$CFG->dirroot/mod/schoollibrary/export.php",
-], true) && is_file('{CLOCK_FILE}')) {{
+if (str_starts_with($_SERVER['SCRIPT_FILENAME'] ?? '', "$CFG->dirroot/mod/schoollibrary/")
+    && is_file('{CLOCK_FILE}')) {{
     $timestamp = (int)file_get_contents('{CLOCK_FILE}');
     \core\di::set(\core\clock::class, new class($timestamp) implements \core\clock {{
         public function __construct(private int $timestamp) {{
@@ -96,6 +98,47 @@ $roleid = $DB->get_field('role', 'id', ['shortname' => 'schoollibrary_librarian'
 assign_capability('mod/schoollibrary:manageloans', CAP_PROHIBIT, $roleid, $context->id);
 echo $activity->coursemodule;
 """
+PHP_CHECKS = ("reminders", "notifications", "privacy", "backup")
+
+
+@dataclass(frozen=True)
+class Runtime:
+    php: str
+    image: str
+    moodle_sha256: str
+    webroot: str = "."
+    postgres: int = 16
+
+
+RUNTIMES = {
+    "4.4.1": Runtime(
+        "8.1", "moodlehq/moodle-php-apache:8.1-bookworm",
+        "fa9cc3ad2326f95e291337b5de627f7b285ac5cbe7986fde9e8d1cb024538ac5",
+    ),
+    "4.5.16": Runtime(
+        "8.3.36", "moodlehq/moodle-php-apache@sha256:1db7b6ed013fcb5268095b5e28c410ba9117d38d9b6a324c100c48fcbe69745e",
+        "44b77196f6a7a73ad15a329d5669a7fbd9624b6b58b132e4e69ffebc7dcc2031",
+    ),
+    "5.3.1": Runtime(
+        "8.4.28", "moodlehq/moodle-php-apache@sha256:999d495103e1a0f05e4c8c31b67abf44ca1e6a11d65bd5513271cab8e10e17a7",
+        "820ee2bcd89acc6b91df255b2010bbbab108f29952ab78895a79c4feabf541e7", "public", 17,
+    ),
+}
+
+
+def unpack_package(archive: Path, destination: Path) -> Path:
+    with ZipFile(archive) as package:
+        names = package.namelist()
+        if len(names) != len(set(names)) or "schoollibrary/version.php" not in names:
+            raise ValueError(f"Invalid School Library package: {archive}")
+        for name in names:
+            path = PurePosixPath(name)
+            canonical = path.as_posix() + ("/" if name.endswith("/") else "")
+            if (path.parts[:1] != ("schoollibrary",) or name != canonical
+                or ".." in path.parts or "\\" in name or ":" in name):
+                raise ValueError(f"Invalid ZIP entry: {name}")
+        package.extractall(destination)
+    return (destination / "schoollibrary").resolve()
 
 
 def login(page: Page, root: str, username: str) -> None:
@@ -547,6 +590,7 @@ def export_denied(page: Page, journal: str, report: Reporter, *, destination: st
 def run_scenario(
     browser: Browser, root: str, journal: str, username: str, scenario: Scenario, output: Path, report: Reporter,
 ) -> None:
+    name = f"{getattr(scenario, 'func', scenario).__name__}-{username}"
     context = browser.new_context()
     try:
         context.tracing.start(screenshots=True, snapshots=True)
@@ -554,9 +598,10 @@ def run_scenario(
         login(page, root, username)
         scenario(page, journal, report)
     except Exception:
-        context.tracing.stop(path=output / f"{username}-trace.zip")
+        context.tracing.stop(path=output / f"{name}-trace.zip")
         raise
     else:
+        page.screenshot(path=output / f"{name}.png", full_page=True)
         context.tracing.stop()
     finally:
         context.close()
@@ -568,12 +613,56 @@ def free_port() -> int:
         return listener.getsockname()[1]
 
 
-def run(output: Path, project: str, log: TextIO) -> None:
+def notification_screenshots(root: str, output: Path, report: Reporter) -> None:
+    profiles = (
+        ("ru", "demo_student_a", ("Книга выдана", "Напоминание о возврате книги", "Просрочен возврат книги", "Книга возвращена")),
+        ("en", "demo_student_b", ("Book borrowed", "Book return reminder", "Book return overdue", "Book returned")),
+    )
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="chrome")
+        for locale, username, subjects in profiles:
+            with browser.new_context() as context:
+                page = context.new_page()
+                login(page, root, username)
+                page.goto(f"{root}/message/output/popup/notifications.php?lang={locale}")
+                try:
+                    for subject in subjects:
+                        expect(page.get_by_text(subject, exact=True).first).to_be_visible()
+                finally:
+                    page.screenshot(path=output / f"notifications-{locale}.png", full_page=True)
+                report(f"OK {locale}: четыре темы уведомлений видны в Moodle")
+
+
+def run(
+    output: Path, project: str, log: TextIO, release: str, archive: Path | None, downloads: Path | None,
+    suite: str, keep: bool,
+) -> None:
     compose = [
         "docker", "compose", "-p", project, "--env-file", str(output / "compose.env"),
         "-f", "compose.yaml", "-f", "docker/browser/compose.yaml",
     ]
     env = os.environ.copy()
+    runtime = RUNTIMES[release]
+    major, minor, _ = release.split(".")
+    variables = {
+        "SCHOOLLIBRARY_MOODLE_RELEASE": release,
+        "SCHOOLLIBRARY_MOODLE_BRANCH": f"{major}{int(minor):02}",
+        "SCHOOLLIBRARY_MOODLE_SHA256": runtime.moodle_sha256,
+        "SCHOOLLIBRARY_LANG_BRANCH": f"{major}.{minor}",
+        "SCHOOLLIBRARY_MOODLE_WEBROOT": runtime.webroot,
+        "SCHOOLLIBRARY_PHP_IMAGE": runtime.image,
+        "SCHOOLLIBRARY_EXPECTED_PHP": runtime.php,
+        "SCHOOLLIBRARY_POSTGRES_IMAGE": f"postgres:{runtime.postgres}",
+        "SCHOOLLIBRARY_SEED_INSTANT": datetime.fromtimestamp(CSV_ACCEPTANCE_TIME, timezone.utc).isoformat(),
+    }
+    if downloads:
+        variables["SCHOOLLIBRARY_MOODLE_DOWNLOADS"] = downloads.resolve(strict=True).as_posix()
+    if archive:
+        compose += ["-f", "docker/artifact.compose.yaml"]
+        variables.update({
+            "SCHOOLLIBRARY_PACKAGE_DIR": unpack_package(archive, output / "unpacked").as_posix(),
+            "SCHOOLLIBRARY_ARTIFACT_MODE": "--with-package-demo",
+        })
     down = ["down", "--volumes", "--rmi", "local"]
 
     def report(message: str) -> None:
@@ -583,6 +672,7 @@ def run(output: Path, project: str, log: TextIO) -> None:
     def compose_run(
         *args: str, check: bool = True, capture: bool = False, script: str | None = None,
     ) -> subprocess.CompletedProcess[str]:
+        print(subprocess.list2cmdline(compose + list(args)), file=log, flush=True)
         completed = subprocess.run(
             compose + list(args), env=env, encoding="utf-8", input=script,
             stdout=subprocess.PIPE if capture else log, stderr=log,
@@ -600,16 +690,25 @@ def run(output: Path, project: str, log: TextIO) -> None:
         ).stdout.strip()
 
     report(f"Проект {project}, результаты {output}")
+    if archive:
+        report(f"ZIP {archive}, SHA-256 {hashlib.sha256(archive.read_bytes()).hexdigest()}")
     report("Остановка: " + subprocess.list2cmdline(compose + down))
+    root = ""
     try:
         for attempt in range(3):
             port = free_port()
-            env["SCHOOLLIBRARY_TEST_PORT"] = str(port)
-            (output / "compose.env").write_text(f"SCHOOLLIBRARY_TEST_PORT={port}\n", encoding="utf-8")
+            variables["SCHOOLLIBRARY_TEST_PORT"] = str(port)
+            env.update(variables)
+            properties = {key: value.replace("'", "\\'") for key, value in variables.items()}
+            (output / "compose.env").write_text(
+                "".join(f"{key}='{value}'\n" for key, value in properties.items()), encoding="utf-8",
+            )
             root = f"http://127.0.0.1:{port}"
             report(f"Moodle {root}")
+            startup_args = compose + ["up", "-d", "--build", "--wait", "--wait-timeout", "420"]
+            print(subprocess.list2cmdline(startup_args), file=log, flush=True)
             startup = subprocess.run(
-                compose + ["up", "-d", "--build", "--wait", "--wait-timeout", "240"],
+                startup_args,
                 env=env, stdout=log, stderr=subprocess.PIPE, encoding="utf-8",
             )
             print(startup.stderr, file=log, flush=True)
@@ -625,9 +724,39 @@ def run(output: Path, project: str, log: TextIO) -> None:
         journal = f"{root}/mod/schoollibrary/view.php?id={cmid}"
         moodle_release = query("SELECT value FROM mdl_config WHERE name='release'")
         php_version = compose_run("exec", "-T", "moodle", "php", "-r", "echo PHP_VERSION;", capture=True).stdout
-        if not moodle_release.startswith("4.4.1 ") or not php_version.startswith("8.1."):
+        if not moodle_release.startswith(release + " ") or not (
+            php_version == runtime.php or php_version.startswith(runtime.php + ".")
+        ):
             raise RuntimeError(f"Unexpected Moodle and PHP versions: {moodle_release}, {php_version}")
-        report(f"Moodle {moodle_release} / PHP {php_version}")
+        postgres = int(query("SHOW server_version_num")) // 10000
+        if postgres != runtime.postgres:
+            raise RuntimeError(f"Unexpected PostgreSQL version: {postgres}")
+        report(f"Moodle {moodle_release} / PHP {php_version} / PostgreSQL {postgres}")
+        module = compose_run(
+            "exec", "-T", "moodle", "php", "-r",
+            "define('CLI_SCRIPT', true); require 'config.php'; echo realpath($CFG->dirroot . '/mod/schoollibrary');",
+            capture=True,
+        ).stdout.strip()
+        expected_module = (PurePosixPath("/var/www/html") / runtime.webroot / "mod/schoollibrary").as_posix()
+        if module != expected_module:
+            raise RuntimeError(f"Expected installed module at {expected_module}, found {module!r}")
+        if archive:
+            compose_run("exec", "-T", "moodle", "diff", "-qr", "/opt/schoollibrary-package", module)
+        report(f"Установленный модуль: {module}")
+
+        if suite in PHP_CHECKS:
+            script = Path("docker") / f"verify_loan_{suite}.php"
+            report(f"PHP-проверка {script}")
+            backup_flag = ["-e", "SCHOOLLIBRARY_BACKUP_TEST=1"] if suite == "backup" else []
+            compose_run(
+                "exec", "-T", "-u", "www-data", *backup_flag, "moodle", "php",
+                script=script.read_text(encoding="utf-8"),
+            )
+            if suite == "notifications":
+                notification_screenshots(root, output, report)
+            report(f"PHP-проверка {suite} пройдена.")
+            return
+
         compose_run(
             "exec", "-T", "-u", "www-data", "moodle", "php", "admin/cli/cfg.php",
             "--component=mod_schoollibrary", "--name=defaultloandays", "--set=9",
@@ -648,9 +777,9 @@ def run(output: Path, project: str, log: TextIO) -> None:
 
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel="chrome")
+            set_clock(CSV_ACCEPTANCE_TIME)
             run_scenario(browser, root, journal, "demo_librarian", librarian_scenarios, output, report)
             run_scenario(browser, root, journal, "demo_student_a", student_scenario, output, report)
-            set_clock(CSV_ACCEPTANCE_TIME)
             run_scenario(browser, root, journal, "demo_librarian", partial(csv_librarian_scenarios, query=query), output, report)
             run_scenario(browser, root, journal, "demo_manager", partial(csv_manager_scenario, query=query), output, report)
             for username in ("demo_student_a", "demo_teacher"):
@@ -683,21 +812,32 @@ def run(output: Path, project: str, log: TextIO) -> None:
             with (output / "compose.log").open("w", encoding="utf-8") as compose_log:
                 subprocess.run(compose + ["logs", "--no-color"], env=env, stdout=compose_log, stderr=log)
         finally:
-            cleanup = compose_run(*down, check=False)
-            if cleanup.returncode:
-                report("Сбой очистки. Выполните команду остановки из журнала.")
-                if active_error is None:
-                    cleanup.check_returncode()
-    report("Браузерные проверки пройдены, тестовый проект удалён.")
+            if keep:
+                report(f"Стенд оставлен для проверки: {root}")
+            else:
+                cleanup = compose_run(*down, check=False)
+                if cleanup.returncode:
+                    report("Сбой очистки. Выполните команду остановки из журнала.")
+                    if active_error is None:
+                        cleanup.check_returncode()
+    report("Браузерные проверки пройдены.")
 
 
 def main() -> None:
-    project = f"schoollibrary-browser-{uuid4().hex[:12]}"
-    output = Path("test-results") / project
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--moodle", choices=RUNTIMES, default="4.4.1")
+    parser.add_argument("--zip", type=Path, help="Install the module from this schoollibrary.zip")
+    parser.add_argument("--downloads", type=Path, help="Use local Moodle core and language pack downloads when available")
+    parser.add_argument("--suite", choices=("browser", *PHP_CHECKS), default="browser")
+    parser.add_argument("--output", type=Path, default=Path("test-results"))
+    parser.add_argument("--keep", action="store_true", help="Leave this isolated Compose project running for inspection")
+    args = parser.parse_args()
+    project = f"schoollibrary-{args.suite}-{uuid4().hex[:12]}"
+    output = args.output / project
     output.mkdir(parents=True)
     with (output / "run.log").open("w", encoding="utf-8") as log:
         try:
-            run(output, project, log)
+            run(output, project, log, args.moodle, args.zip, args.downloads, args.suite, args.keep)
         except Exception:
             traceback.print_exc(file=log)
             print(f"Подробности сбоя: {output / 'run.log'}", file=sys.stderr)
