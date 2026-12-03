@@ -23,6 +23,7 @@ defined('MOODLE_INTERNAL') || die();
  */
 function schoollibrary_supports($feature) {
     switch ($feature) {
+        case FEATURE_BACKUP_MOODLE2:
         case FEATURE_MOD_INTRO:
         case FEATURE_SHOW_DESCRIPTION:
             return true;
