@@ -84,6 +84,7 @@ $string['messageprovider:loanreturned'] = 'Book returns';
 $string['missingbooktitle'] = 'Enter the book title.';
 $string['modulename'] = 'School library';
 $string['modulenameplural'] = 'School libraries';
+$string['noavailableloanregisters'] = 'There are no loan registers you can manage in this course.';
 $string['noloangroups'] = 'This course has no groups.';
 $string['noloanmatches'] = 'No loans match the search and filters.';
 $string['noloans'] = 'There are no loans in this register.';

@@ -84,6 +84,7 @@ $string['messageprovider:loanreturned'] = 'Возврат книг';
 $string['missingbooktitle'] = 'Укажите название книги.';
 $string['modulename'] = 'Школьная библиотека';
 $string['modulenameplural'] = 'Школьные библиотеки';
+$string['noavailableloanregisters'] = 'В этом курсе нет доступных вам журналов выдач.';
 $string['noloangroups'] = 'В этом курсе пока нет групп.';
 $string['noloanmatches'] = 'Нет выдач, соответствующих поиску и фильтрам.';
 $string['noloans'] = 'В журнале пока нет выдач.';

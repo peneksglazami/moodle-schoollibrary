@@ -72,5 +72,11 @@ jobs:
             echo "::error::The tag no longer points to the checked commit."
             exit 1
           fi
+          release_source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF"
           gh release create "$GITHUB_REF_NAME" schoollibrary.zip --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "$GITHUB_REF_NAME" --notes "Built from commit $GITHUB_SHA."
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file - <<EOF
+          Built from commit $GITHUB_SHA.
+
+          - [Комплект сдачи и инструкция]($release_source/docs/delivery.md)
+          - [Пример CSV для импорта]($release_source/docs/examples/schoollibrary-loans.csv)
+          EOF
