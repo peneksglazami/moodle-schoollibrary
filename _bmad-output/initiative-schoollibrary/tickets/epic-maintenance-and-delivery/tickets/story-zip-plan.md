@@ -3,7 +3,7 @@ title: 'Сборка установочного ZIP и проверка уста
 type: feature
 ticket: 1
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: '631ad5c672d4a24362cb8dc552f7878d7925dbe4'
 route: oneshot
 route_source: auto
@@ -41,3 +41,11 @@ context: []
 - Проверить PHP командой из workflow и выполнить `uv run docker/browser/run.py`.
 - Запустить workflow кандидата и скачать ZIP успешного прогона. Сверить SHA, структуру и байты файлов со снимком `mod/schoollibrary` этого SHA.
 - Выполнить шаги «Установка пакета из GitHub Actions» из README на новом проекте Compose. Зафиксировать состояние модуля до копирования, установку через администрирование сайта, версии, иконку и журнал.
+
+### Результат 2026-12-03
+
+- [GitHub Actions, запуск №1](https://github.com/peneksglazami/moodle-schoollibrary/actions/runs/47091744378) завершился успешно на коммите `4133250f9328b2334b61f016e2c9c7ecc16601f8` в ветке `codex/story-4-1`. Прошли проверка синтаксиса PHP, браузерные сценарии журнала и CSV в Chrome, сборка, сверка содержимого и загрузка ZIP. Локальные `php -l` для 25 файлов и `uv run docker/browser/run.py` также завершились с кодом 0.
+- [Скачанный schoollibrary.zip](https://github.com/peneksglazami/moodle-schoollibrary/actions/runs/47091744378/artifacts/15710844837) совпал с SHA-256 `78b2628d99245ce71abd975012b12f05c1ca188e7771b8f4771722826ee2d35e`. В архиве единственная корневая папка `schoollibrary/`, все 30 файлов побайтно совпали с деревом `mod/schoollibrary` проверенного коммита.
+- В отдельном проекте Compose `schoollibrary-artifact-41` до копирования отсутствовали папка модуля, запись о плагине и тестовый курс. Путь `SCHOOLLIBRARY_PACKAGE_DIR` указывал на `test-results/story-4.1/unpacked/schoollibrary`. После копирования `diff -r` подтвердил совпадение файлов. После перезапуска контейнера и до веб-установки запись о модуле по-прежнему отсутствовала.
+- Через веб-администрирование проверены Moodle 4.4.1 (Build 20240610) и PHP 8.1.34. Экран **Plugins check** показал **School library** как новую активность. **Upgrade Moodle database now** установила `mod_schoollibrary` версии `2026120304`. После сохранения настроек и очистки кешей в тестовом курсе создана активность, отображается иконка книги, журнал открывается и сообщает об отсутствии выдач. Проверка выполнена в Chrome через интерфейс Moodle.
+- Снимки проверки плагинов, установки, выбора активности и журнала сохранены в `test-results/story-4.1/`. Проверочные проекты и их тома удалены, обычный демостенд сохранил статус `healthy`.

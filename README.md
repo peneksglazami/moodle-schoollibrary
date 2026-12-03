@@ -91,7 +91,7 @@ docker compose @stack exec -T moodle sh -ec 'test ! -e mod/schoollibrary && test
 
 Compose создаёт отдельные тома, устанавливает ядро Moodle и подключает распакованный пакет для чтения. Последняя команда копирует пакет в `mod/` после установки ядра.
 
-1. Откройте `http://127.0.0.1:18041/admin/index.php` с выбранным портом. Войдите как `admin` с паролем `DemoLibrary1!`. На странице проверки плагинов подтвердите установку новой активности **School library**, продолжите обновление базы и сохраните предложенные настройки.
+1. Откройте `http://127.0.0.1:18041/admin/index.php` с выбранным портом. Войдите как `admin` с паролем `DemoLibrary1!`. После проверки среды нажмите **Continue**. На странице **Plugins check** убедитесь, что **School library** ожидает установки, и нажмите **Upgrade Moodle database now**. После сообщения об успешной установке нажмите **Continue** и сохраните настройки кнопкой **Save changes**.
 2. Проверьте версии в **Site administration → Notifications** и **Site administration → Server → PHP info**. Ожидаются Moodle 4.4.1 и PHP 8.1.x. Очистите кеши командой `docker compose @stack exec -T -u www-data moodle php admin/cli/purge_caches.php`.
 3. Создайте тестовый курс. Включите **Edit mode**, откройте **Add an activity or resource** и проверьте иконку книги у **School library**. Добавьте активность, сохраните её и откройте. Журнал должен загрузиться и показать, что выдач пока нет.
 4. Запишите версии и результат осмотра рядом со ссылкой на запуск и SHA. Для удаления этого проверочного проекта и его томов выполните `docker compose @stack down --volumes --rmi local` в той же сессии PowerShell.
