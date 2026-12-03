@@ -3,7 +3,7 @@ title: 'Поддержка Moodle Privacy API'
 type: feature
 ticket: 3
 created: '2026-12-03'
-status: built
+status: done
 baseline_revision: '4a6167a83b623d3bc96fd2d75a7f52e6b1aff2c0'
 route: full
 route_source: auto
@@ -49,7 +49,7 @@ context: ['AGENTS.md']
 - [x] Добавить провайдер, локализацию и миграцию `issuedby` в nullable.
 - [x] Прогнать сценарии матрицы на изолированном Moodle.
 - [x] В браузере создать возвращённую выдачу, обработать запрос выгрузки и проверить архив, затем обработать запрос удаления и проверить повторный экспорт и оба экземпляра.
-- [ ] Записать команды, результаты и SHA. Закрыть 4.3 после приёмки и перепроверить очередь.
+- [x] Записать команды, результаты и SHA. Закрыть 4.3 после приёмки и перепроверить очередь.
 
 ## Implementation Notes
 
@@ -110,3 +110,7 @@ docker exec -u www-data schoollibrary-privacy-43-moodle-1 php admin/cli/adhoc_ta
 - В исходном журнале осталась выдача `6`, в контрольном осталась выдача `7`. Поля этих двух строк совпали с состоянием до удаления. Ученик `10` получил штатный ZIP по запросу `3` в состоянии **Download ready** (`8`) с обеими сохранившимися строками.
 - Дополнительный прогон `uv run --offline test-results/story-4.3/manual/accept.py text` создал возвращённую выдачу с угловыми скобками, амперсандом и буквальными числовыми сущностями в отдельном экземпляре. Запрос `4` перешёл в **Download ready** (`8`). В HTML просмотрщика название и комментарий отобразились буквально, статус и роль показаны как **Returned** и **Student**. Артефакты `literal-text.zip` и `literal-text-html.png` сохранены рядом с основным прогоном.
 - Локальные материалы в `test-results/story-4.3/manual/` включают архивы `target-before.zip`, `target-after.zip`, `control-after.zip`, снимки `target-before-html.png`, `source-after.png`, `control-after.png` и журнал обработки каждого запроса.
+
+Проверенный коммит реализации — `1a446252e5d11afc1af60b5e61d52c9021078e12`. Проверочный проект удалён командой `docker compose @stack down --volumes --rmi local`. Обычный демостенд остался в состоянии `healthy`.
+
+После закрытия `find 4.3` вернул `status = done` и `state = done`. Повторный `next epic-maintenance-and-delivery` поставил 4.4 «Резервное копирование и восстановление выдач» первой в `ready_to_start`.
