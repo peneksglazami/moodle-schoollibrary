@@ -1,6 +1,18 @@
-# Учёт выданных книг в школьной библиотеке
+# Школьная библиотека для Moodle
 
-**Школьная библиотека** (`mod_schoollibrary`) — элемент курса Moodle, в котором библиотекарь ведёт журнал выдач книг ученикам по группам.
+**Школьная библиотека** (`mod_schoollibrary`) — модуль Moodle для учёта выданных книг. Библиотекарь оформляет выдачи ученикам, отмечает возвраты и отслеживает просрочки в одном журнале.
+
+[Скачать плагин](https://github.com/peneksglazami/moodle-schoollibrary/releases) · [Установка](#установка) · [Запуск демостенда](#быстрый-запуск-демостенда)
+
+## Интерфейс журнала
+
+Скриншоты демостенда с синтетическими данными. Нажмите на снимок, чтобы открыть его в полном размере.
+
+<p>
+  <a href="docs/screenshots/loan-register.png"><img src="docs/screenshots/loan-register.png" width="355" alt="Журнал выдач с поиском, фильтрами и четырьмя статусами"></a>
+  <a href="docs/screenshots/new-loan.png"><img src="docs/screenshots/new-loan.png" width="355" align="top" alt="Новая выдача с выбранными группой и учеником"></a>
+  <a href="docs/screenshots/return-loan.png"><img src="docs/screenshots/return-loan.png" width="355" align="top" alt="Возврат книги с указанием фактической даты"></a>
+</p>
 
 ## Возможности
 
