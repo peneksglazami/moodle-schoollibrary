@@ -43,5 +43,19 @@ function xmldb_schoollibrary_upgrade($oldversion): bool {
         upgrade_mod_savepoint(true, 2026120304, 'schoollibrary');
     }
 
+    if ($oldversion < 2026120305) {
+        $dbman = $DB->get_manager();
+        $table = new xmldb_table('schoollibrary_loan');
+        $field = new xmldb_field('issuedby', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'comment');
+        $key = new xmldb_key('issuer', XMLDB_KEY_FOREIGN, ['issuedby'], 'user', ['id']);
+        // XMLDB requires removal of the key's backing index before changing the field.
+        if ($DB->get_columns('schoollibrary_loan')['issuedby']->not_null) {
+            $dbman->drop_key($table, $key);
+            $dbman->change_field_notnull($table, $field);
+        }
+        $dbman->add_key($table, $key);
+        upgrade_mod_savepoint(true, 2026120305, 'schoollibrary');
+    }
+
     return true;
 }
