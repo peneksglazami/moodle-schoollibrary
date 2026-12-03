@@ -74,6 +74,28 @@ docker compose -p <имя-проекта> --env-file test-results/<имя-про
 3. Вернитесь в «Группа А». Выберите `Demo Student A`, введите уникальное тестовое название книги и сохраните выдачу. Найдите строку с этой книгой, группой и учеником. В ней нажмите «Вернуть книгу», введите фактическую дату не раньше даты выдачи и подтвердите. В той же строке проверьте «Возвращена» и введённую дату в столбце фактического возврата. Удалите созданную тестовую выдачу с подтверждением.
 4. В отдельном окне или профиле браузера войдите как `demo_student_a` и откройте сохранённый URL. Moodle сообщает об отсутствии права «Управлять выдачами книг», таблица журнала отсутствует.
 
+## Установка пакета из GitHub Actions
+
+Откройте успешный запуск **School library package** в GitHub Actions и скачайте `schoollibrary.zip` из раздела **Artifacts**. Запишите ссылку на запуск и SHA коммита. Выполните `Get-FileHash -Algorithm SHA256 .\schoollibrary.zip` в папке загрузки и сравните результат с SHA-256 из шага **Build and verify the installation ZIP**. Распакуйте ZIP. В корне должна быть одна папка `schoollibrary` с `version.php` и остальными файлами модуля.
+
+Потребуются Docker с Compose 2.24.4 или новее и PowerShell. Выполните команды из корня репозитория. Подставьте путь к распакованной папке, например `D:\Downloads\4.1\schoollibrary`, и выберите свободный порт.
+
+```powershell
+$env:SCHOOLLIBRARY_PACKAGE_DIR = (Resolve-Path 'D:\Downloads\4.1\schoollibrary').Path
+$env:SCHOOLLIBRARY_TEST_PORT = '18041'
+$project = 'schoollibrary-artifact-' + (New-Guid).ToString('N').Substring(0, 12)
+$stack = @('-p', $project, '-f', 'compose.yaml', '-f', 'docker/browser/compose.yaml', '-f', 'docker/artifact.compose.yaml')
+docker compose @stack up -d --build --wait
+docker compose @stack exec -T moodle sh -ec 'test ! -e mod/schoollibrary && test -f /opt/schoollibrary-package/version.php && cp -r /opt/schoollibrary-package mod/schoollibrary'
+```
+
+Compose создаёт отдельные тома, устанавливает ядро Moodle и подключает распакованный пакет для чтения. Последняя команда копирует пакет в `mod/` после установки ядра.
+
+1. Откройте `http://127.0.0.1:18041/admin/index.php` с выбранным портом. Войдите как `admin` с паролем `DemoLibrary1!`. На странице проверки плагинов подтвердите установку новой активности **School library**, продолжите обновление базы и сохраните предложенные настройки.
+2. Проверьте версии в **Site administration → Notifications** и **Site administration → Server → PHP info**. Ожидаются Moodle 4.4.1 и PHP 8.1.x. Очистите кеши командой `docker compose @stack exec -T -u www-data moodle php admin/cli/purge_caches.php`.
+3. Создайте тестовый курс. Включите **Edit mode**, откройте **Add an activity or resource** и проверьте иконку книги у **School library**. Добавьте активность, сохраните её и откройте. Журнал должен загрузиться и показать, что выдач пока нет.
+4. Запишите версии и результат осмотра рядом со ссылкой на запуск и SHA. Для удаления этого проверочного проекта и его томов выполните `docker compose @stack down --volumes --rmi local` в той же сессии PowerShell.
+
 ## Ручная приёмка
 
 1. Очистите кеш Moodle командой `docker compose exec -u www-data moodle php admin/cli/purge_caches.php`.

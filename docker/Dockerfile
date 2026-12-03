@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM moodlehq/moodle-php-apache:8.1-bookworm
+FROM moodlehq/moodle-php-apache:8.1-bookworm AS moodle-base
 
 WORKDIR /var/www/html
 RUN curl --fail --silent --show-error --location --retry 2 --max-time 180 --user-agent MoodleBot/1.0 \
@@ -13,8 +13,11 @@ RUN curl --fail --silent --show-error --location --retry 2 --max-time 60 --user-
         https://packaging.moodle.org/langpack/4.4/ru.zip -o /opt/moodle-ru.zip
 
 COPY docker/config.php ./config.php
-COPY mod/schoollibrary ./mod/schoollibrary
-COPY docker/seed.php /opt/schoollibrary/seed.php
 COPY --chmod=755 docker/start.sh /usr/local/bin/schoollibrary-start
 
 CMD ["/usr/local/bin/schoollibrary-start"]
+
+FROM moodle-base AS demo
+
+COPY mod/schoollibrary ./mod/schoollibrary
+COPY docker/seed.php /opt/schoollibrary/seed.php

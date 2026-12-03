@@ -29,9 +29,11 @@ if [ -z "$database_version" ]; then
     runuser -u www-data -- php admin/cli/install_database.php \
         --agree-license --lang=en --fullname="School Library Demo" --shortname="School Library" \
         --adminuser=admin --adminpass='DemoLibrary1!' --adminemail=admin@example.test
-else
+elif [ "${1:-}" != "--without-demo" ]; then
     runuser -u www-data -- php admin/cli/upgrade.php --non-interactive
 fi
 
-runuser -u www-data -- php /opt/schoollibrary/seed.php
+if [ "${1:-}" != "--without-demo" ]; then
+    runuser -u www-data -- php /opt/schoollibrary/seed.php
+fi
 exec apache2-foreground

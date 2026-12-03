@@ -1,0 +1,46 @@
+name: School library package
+
+on:
+  push:
+    branches: ['**']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+
+      - name: Check PHP syntax
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD/mod/schoollibrary,target=/plugin,readonly" \
+            --entrypoint sh moodlehq/moodle-php-apache:8.1-bookworm \
+            -ec 'find /plugin -type f -name "*.php" -print0 | xargs -0 -r -n1 php -l'
+
+      - name: Run browser scenarios in Chrome
+        run: |
+          google-chrome --version
+          uv run docker/browser/run.py
+
+      - name: Build and verify the installation ZIP
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git archive --format=zip --prefix=schoollibrary/ -o schoollibrary.zip "$GITHUB_SHA:mod/schoollibrary"
+          unpacked=$(mktemp -d)
+          unzip -q schoollibrary.zip -d "$unpacked"
+          test "$(find "$unpacked" -mindepth 1 -maxdepth 1 -printf '%f\n')" = schoollibrary
+          diff -r mod/schoollibrary "$unpacked/schoollibrary"
+          sha256sum schoollibrary.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: schoollibrary.zip
+          archive: false
+          if-no-files-found: error
