@@ -95,6 +95,6 @@ docker compose @story33Compose cp docker/verify_loan_notifications.php moodle:/t
 docker compose @story33Compose exec -T -u www-data moodle php /tmp/verify_loan_notifications.php
 ```
 
-Ожидаемый итог — `Loan notification checks passed on Moodle 4.4.1 (Build: 20240610) with PHP 8.1.x.` Для повторения браузерной сверки открыть `/message/output/popup/notifications.php` под каждым учеником, затем под администратором открыть `/admin/settings.php?section=modsettingschoollibrary&lang=ru` и ту же страницу с `lang=en`. Демодоступы приведены в [README](../../../../../README.md).
+Ожидаемый итог — `Loan notification checks passed on Moodle 4.4.1 (Build: 20240610) with PHP 8.1.x.` Для повторения браузерной сверки открыть `/message/output/popup/notifications.php` под каждым учеником, затем под администратором открыть `/admin/settings.php?section=modsettingschoollibrary&lang=ru` и ту же страницу с `lang=en`. Демодоступы приведены в [инструкции запуска демостенда](../../../../../docs/development.md#запуск).
 
 После проверки удалить созданные тестовые контейнеры и тома командой `docker compose @story33Compose down --volumes --rmi local`.
