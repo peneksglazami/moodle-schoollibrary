@@ -57,6 +57,10 @@ $formerror = '';
 if ($ispost) {
     $studentid = optional_param('studentid', 0, PARAM_INT);
     $booktitle = optional_param('booktitle', '', PARAM_RAW);
+    if ($loan && str_replace(["\r\n", "\r"], "\n", $booktitle) === str_replace(["\r\n", "\r"], "\n", $loan->booktitle)) {
+        // An unchanged title may use different line endings after a textarea submission.
+        $booktitle = $loan->booktitle;
+    }
     $issuedate = optional_param('issuedate', '', PARAM_RAW);
     $duedate = optional_param('duedate', '', PARAM_RAW);
     $comment = optional_param('comment', '', PARAM_RAW);
@@ -131,6 +135,7 @@ if ($students || $ispost || $loan) {
         'groupid' => $groupid,
         'students' => $options,
         'booktitlehtml' => htmlspecialchars($booktitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8', true),
+        'booktitlemultiline' => strpbrk($booktitle, "\r\n") !== false,
         'issuedate' => $issuedate,
         'issuedatetype' => $issuedate !== '' && !$issue ? 'text' : 'date',
         'duedate' => $duedate,

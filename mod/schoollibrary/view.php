@@ -69,6 +69,11 @@ echo $OUTPUT->single_button(
     get_string('addloan', 'mod_schoollibrary'),
     'get'
 );
+echo $OUTPUT->single_button(
+    new moodle_url('/mod/schoollibrary/import.php', ['id' => $cm->id]),
+    get_string('importloans', 'mod_schoollibrary'),
+    'get'
+);
 echo $OUTPUT->render_from_template('mod_schoollibrary/loan_filters', [
     'action' => $url->out(false),
     'id' => $cm->id,

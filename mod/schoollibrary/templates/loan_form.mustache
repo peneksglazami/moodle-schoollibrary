@@ -34,7 +34,13 @@
     </div>
     <div class="form-group">
         <label for="schoollibrary-booktitle">{{#str}} booktitle, mod_schoollibrary {{/str}}</label>
+        {{#booktitlemultiline}}
+            <textarea class="form-control" id="schoollibrary-booktitle" name="booktitle" rows="2" required>
+{{{booktitlehtml}}}</textarea>
+        {{/booktitlemultiline}}
+        {{^booktitlemultiline}}
         <input class="form-control" id="schoollibrary-booktitle" type="text" name="booktitle" value="{{{booktitlehtml}}}" required>
+        {{/booktitlemultiline}}
     </div>
     <div class="form-group">
         <label for="schoollibrary-issuedate">{{#str}} issuedate, mod_schoollibrary {{/str}}</label>

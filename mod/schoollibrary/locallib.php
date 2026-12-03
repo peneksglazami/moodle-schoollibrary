@@ -146,21 +146,37 @@ function schoollibrary_loan_calendar_day(int $timestamp): string {
  * @return array Issue and due dates in the site timezone.
  */
 function schoollibrary_validate_loan_fields(string $booktitle, string $issuedate, string $duedate): array {
+    [$issue, $due, $errors] = schoollibrary_check_loan_fields($booktitle, $issuedate, $duedate);
+    if ($errors) {
+        throw new moodle_exception(reset($errors), 'mod_schoollibrary');
+    }
+    return [$issue, $due];
+}
+
+/**
+ * Check loan fields and collect errors by field.
+ *
+ * @param string $booktitle Title entered by the librarian.
+ * @param string $issuedate Issue date in YYYY-MM-DD format.
+ * @param string $duedate Manual due date in YYYY-MM-DD format, or empty for the default.
+ * @return array Issue and due dates, followed by field names mapped to error string identifiers.
+ */
+function schoollibrary_check_loan_fields(string $booktitle, string $issuedate, string $duedate): array {
+    $errors = [];
     if (preg_match('/(*UCP)^\s*$/uD', $booktitle)) {
-        throw new moodle_exception('missingbooktitle', 'mod_schoollibrary');
+        $errors['book'] = 'missingbooktitle';
     }
     $issue = schoollibrary_parse_loan_date($issuedate);
     if (!$issue) {
-        throw new moodle_exception('invalidissuedate', 'mod_schoollibrary');
+        $errors['issued_on'] = 'invalidissuedate';
     }
-    $due = $duedate === '' ? schoollibrary_default_due_date($issue) : schoollibrary_parse_loan_date($duedate);
-    if (!$due || (int)$due->format('Y') > 9999) {
-        throw new moodle_exception('invalidduedate', 'mod_schoollibrary');
+    $due = $duedate === '' ? ($issue ? schoollibrary_default_due_date($issue) : null) : schoollibrary_parse_loan_date($duedate);
+    if (($issue || $duedate !== '') && (!$due || (int)$due->format('Y') > 9999)) {
+        $errors['due_on'] = 'invalidduedate';
+    } else if ($due && $issue && $due < $issue) {
+        $errors['due_on'] = 'duedatebeforeissue';
     }
-    if ($due < $issue) {
-        throw new moodle_exception('duedatebeforeissue', 'mod_schoollibrary');
-    }
-    return [$issue, $due];
+    return [$issue, $due, $errors];
 }
 
 /**
@@ -184,13 +200,49 @@ function schoollibrary_create_loan(
     string $duedate = '',
     string $comment = '',
 ): int {
-    global $DB, $USER;
+    global $DB;
 
     [, , $context, $instance] = schoollibrary_require_loan_participants($cmid, $groupid, $studentid);
     [$issue, $due] = schoollibrary_validate_loan_fields($booktitle, $issuedate, $duedate);
+    $loan = schoollibrary_prepare_loan($instance->id, $groupid, $studentid, $booktitle, $issue, $due, $comment);
 
-    $loan = (object) [
-        'schoollibraryid' => $instance->id,
+    $transaction = $DB->start_delegated_transaction();
+    try {
+        $event = schoollibrary_insert_loan($context, $loan);
+        $event->trigger();
+    } catch (Throwable $exception) {
+        $transaction->rollback($exception);
+    }
+    $transaction->allow_commit();
+
+    return $event->objectid;
+}
+
+/**
+ * Prepare a new active loan from validated participants and fields.
+ *
+ * @param int $instanceid Authorised School Library instance ID.
+ * @param int $groupid Selected group ID.
+ * @param int $studentid Selected user ID.
+ * @param string $booktitle Book title.
+ * @param DateTimeImmutable $issue Loan date.
+ * @param DateTimeImmutable $due Due date.
+ * @param string $comment Optional plain-text comment.
+ * @return stdClass Loan record.
+ */
+function schoollibrary_prepare_loan(
+    int $instanceid,
+    int $groupid,
+    int $studentid,
+    string $booktitle,
+    DateTimeImmutable $issue,
+    DateTimeImmutable $due,
+    string $comment,
+): stdClass {
+    global $USER;
+
+    return (object) [
+        'schoollibraryid' => $instanceid,
         'groupid' => $groupid,
         'studentid' => $studentid,
         'booktitle' => $booktitle,
@@ -200,21 +252,54 @@ function schoollibrary_create_loan(
         'comment' => $comment === '' ? null : $comment,
         'issuedby' => $USER->id,
     ];
+}
 
+/**
+ * Insert a prepared loan and create its event for the caller to trigger.
+ *
+ * @param context_module $context Authorised activity context.
+ * @param stdClass $loan Prepared loan.
+ * @param array $other Additional event data.
+ * @return \mod_schoollibrary\event\loan_created Creation event.
+ */
+function schoollibrary_insert_loan(context_module $context, stdClass $loan, array $other = []): \mod_schoollibrary\event\loan_created {
+    global $DB;
+
+    return \mod_schoollibrary\event\loan_created::create([
+        'context' => $context,
+        'objectid' => $DB->insert_record('schoollibrary_loan', $loan),
+        'relateduserid' => $loan->studentid,
+        'other' => $other ?: null,
+    ]);
+}
+
+/**
+ * Save all prepared CSV loans together and dispatch their events after commit.
+ *
+ * @param context_module $context Authorised activity context.
+ * @param stdClass[] $loans Prepared loan records.
+ */
+function schoollibrary_insert_csv_loans(context_module $context, array $loans): void {
+    global $DB;
+
+    // The transaction must commit here before observers can receive any events.
+    $DB->transactions_forbidden();
     $transaction = $DB->start_delegated_transaction();
+    $events = [];
     try {
-        $loanid = $DB->insert_record('schoollibrary_loan', $loan);
-        \mod_schoollibrary\event\loan_created::create([
-            'context' => $context,
-            'objectid' => $loanid,
-            'relateduserid' => $studentid,
-        ])->trigger();
+        foreach ($loans as $loan) {
+            // Roll back if actual memory use grows beyond the estimate made before starting the transaction.
+            \mod_schoollibrary\local\loan_import::require_memory(4 * (strlen($loan->booktitle) + strlen($loan->comment ?? '')));
+            $events[] = schoollibrary_insert_loan($context, $loan, ['source' => 'csv']);
+        }
     } catch (Throwable $exception) {
         $transaction->rollback($exception);
     }
     $transaction->allow_commit();
 
-    return $loanid;
+    foreach ($events as $event) {
+        $event->trigger();
+    }
 }
 
 /**
