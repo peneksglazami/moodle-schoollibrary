@@ -35,6 +35,8 @@ jobs:
 
       - name: Build and verify the installation ZIP
         run: |
+          echo 'Story 4.2 acceptance: intentional package failure'
+          exit 43
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git archive --format=zip --prefix=schoollibrary/ -o schoollibrary.zip "$GITHUB_SHA:mod/schoollibrary"
           unpacked=$(mktemp -d)
